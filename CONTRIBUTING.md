@@ -86,7 +86,9 @@ import.
 ## Releases
 
 Releases are cut by the maintainer: a release pull request bumps `pyproject.toml`,
-`runtime/pyproject.toml` and the plugin version together, then an annotated `vX.Y.Z` tag
+`runtime/pyproject.toml` and the plugin version together, and refreshes the list prices behind
+the job cost (`uv run python scripts/update_prices.py --quota-project <project>`: any project with
+the Cloud Billing API enabled, no IAM role), then an annotated `vX.Y.Z` tag
 publishes the runner image, the PyPI package and the GitHub Release. The release notes are the
 tag message; there is no `CHANGELOG.md`.
 

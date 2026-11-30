@@ -28,6 +28,7 @@ def resolve_source(source: str | None, dag_file: str | None) -> str | None:
 def job_summary(report: duckless.JobReport) -> dict[str, Any]:
     """What the task pushes to XCom: small, JSON-safe, enough for the tasks downstream."""
     metrics = report.metrics or {}
+    cost = getattr(report, "cost", None)  # duckless >= 0.7
     return {
         "job_id": report.status.job_id,
         "state": report.status.state.value,
@@ -36,6 +37,7 @@ def job_summary(report: duckless.JobReport) -> dict[str, Any]:
         "seconds": metrics.get("seconds"),
         "peak_rss_gb": metrics.get("peak_rss_gb"),
         "bigquery_writes": list(metrics.get("bigquery_writes") or ()),
+        "cost_usd": cost.usd if cost else None,  # list prices, see duckless.core.cost
     }
 
 

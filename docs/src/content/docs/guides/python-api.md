@@ -69,6 +69,10 @@ except duckless.JobTimeoutError:
 `report.metrics` is the job's `metrics.json`: duration and memory, each SQL statement with its
 duration and last rows, and what ran (image, versions, source sha256, BigQuery writes).
 
+`report.cost` is the job's cost at list prices once it is over (`None` before, or when a price is
+unknown): `usd`, `billed_seconds`, `prices_as_of`. What it counts is in the
+[CLI reference](/duckless/reference/cli/#duckless-status-job-id).
+
 ## From Airflow (Cloud Composer)
 
 Use the [DuckLess operator](/duckless/guides/airflow/): it waits for the job in the triggerer instead

@@ -1,3 +1,5 @@
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from google.cloud import batch_v1
 
@@ -115,6 +117,47 @@ class TestStatusFromJob:
         # then
         assert (status.job_id, status.uid, status.state) == ("dl-job-1", "dl-job-1-uid", JobState.RUNNING)
         assert status.spot
+        assert status.local_ssd_gb == 1500
+        assert status.billed_seconds is None  # still running
+
+    def test_given_ended_job_when_mapping_then_billed_time_runs_from_vm_request_to_end(self) -> None:
+        # given: queued 20 s, VM requested at 09:00:20, job ended at 09:10:20
+        job = ended_job(
+            ("QUEUED to SCHEDULED", 20),
+            ("SCHEDULED to RUNNING", 80),
+            ("RUNNING to SUCCEEDED", 620),
+        )
+        job.status.run_duration = timedelta(seconds=500)
+
+        # when
+        status = status_from_job(job)
+
+        # then: the VM's boot is billed, the queue is not
+        assert status.billed_seconds == 600.0
+        assert status.run_seconds == 500.0
+
+    def test_given_ended_job_without_known_events_when_mapping_then_billed_time_is_the_run_time(self) -> None:
+        # given
+        job = ended_job(("something else", 10))
+        job.status.run_duration = timedelta(seconds=500)
+
+        # when / then
+        assert status_from_job(job).billed_seconds == 500.0
+
+
+def ended_job(*events: tuple[str, int]) -> batch_v1.Job:
+    job = build_job(spec(), SETTINGS)
+    job.name = "projects/acme/locations/europe-west1/jobs/dl-job-1"
+    job.status.state = batch_v1.JobStatus.State.SUCCEEDED
+    start = datetime(2026, 11, 30, 9, 0, tzinfo=UTC)
+    job.status.status_events = [
+        batch_v1.StatusEvent(
+            description=f"Job state is set from {change} for job {job.name}",
+            event_time=start + timedelta(seconds=at),
+        )
+        for change, at in events
+    ]
+    return job
 
 
 class TestOlderBatchClients:

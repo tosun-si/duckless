@@ -9,6 +9,7 @@ from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
+from duckless.core.cost import PriceTable, job_cost
 from duckless.core.errors import DucklessError
 from duckless.core.infra import (
     BOOTSTRAP_APIS,
@@ -55,9 +56,20 @@ def run_job(
     return executor.submit(replace(draft, source_uri=source_uri, env=env))
 
 
-def get_job(job_id: str, *, executor: Executor, artifact_store: ArtifactStore) -> JobReport:
+def get_job(
+    job_id: str,
+    *,
+    executor: Executor,
+    artifact_store: ArtifactStore,
+    prices: Callable[[], PriceTable] | None = None,
+    region: str = "",
+) -> JobReport:
+    """Status; once the job has ended, its metrics and its cost at list prices (when `prices` is given)."""
     status = executor.get(job_id)
-    return JobReport(status, artifact_store.read_metrics(job_id) if status.state.is_terminal else None)
+    if not status.state.is_terminal:
+        return JobReport(status)
+    cost = job_cost(status, region, prices()) if prices is not None else None
+    return JobReport(status, artifact_store.read_metrics(job_id), cost)
 
 
 def job_logs(

@@ -10,6 +10,7 @@ from typing import Annotated, Any
 
 import typer
 
+from duckless.core.cost import CostEstimate
 from duckless.core.errors import DucklessError
 from duckless.core.infra import (
     InfraRequest,
@@ -65,7 +66,13 @@ def report_lines(report: JobReport) -> list[str]:
         f"  {status.executor.value} · {status.machine}{' (spot)' if status.spot else ''}  run {run}",
     ]
     events = [f"  {e.at:%H:%M:%S}  {e.description}" for e in status.events]
-    return head + events + metrics_lines(report.metrics)
+    return head + cost_lines(report.cost) + events + metrics_lines(report.metrics)
+
+
+def cost_lines(cost: CostEstimate | None) -> list[str]:
+    if cost is None:
+        return []
+    return [f"  cost ≈ ${cost.usd:.4f}  ({cost.billed_seconds:.0f}s billed, list prices of {cost.prices_as_of})"]
 
 
 def metrics_lines(metrics: Mapping[str, Any] | None) -> list[str]:
