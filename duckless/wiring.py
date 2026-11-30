@@ -27,6 +27,7 @@ from duckless.settings import Settings
 class Services:
     run_job: Callable[[JobRequest], JobStatus]
     get_job: Callable[[str], JobReport]
+    list_jobs: Callable[[int], tuple[JobReport, ...]]
     job_logs: Callable[[str, datetime | None], tuple[LogLine, ...]]
     cancel_job: Callable[[str], None]
     preflight: Callable[[str, bool, int | None], PreflightReport]
@@ -91,6 +92,9 @@ def gcp_services(settings: Settings) -> Services:
         ),
         get_job=lambda job_id: service.get_job(
             job_id, executor=executor(), artifact_store=artifact_store(), prices=price_table, region=settings.region
+        ),
+        list_jobs=lambda limit: service.list_jobs(
+            limit, executor=executor(), prices=price_table, region=settings.region
         ),
         job_logs=lambda job_id, since: service.job_logs(
             job_id, executor=executor(), log_reader=log_reader(), since=since

@@ -24,6 +24,10 @@ class Executor(Protocol):
         """Raises JobNotFoundError."""
         ...
 
+    def recent(self, limit: int) -> tuple[JobStatus, ...]:
+        """DuckLess jobs of the region, most recent first, at most `limit`."""
+        ...
+
 
 class ArtifactStore(Protocol):
     """Per-job files in the work bucket: the submitted source, the runner's metrics."""

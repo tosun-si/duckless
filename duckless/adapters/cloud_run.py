@@ -5,7 +5,7 @@ job (named after the job id) and a single execution. It starts in seconds but ha
 DuckDB spills to an in-memory /tmp, so it is meant for jobs that fit in memory.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 
 from google.api_core.exceptions import NotFound
@@ -139,6 +139,27 @@ def status_from(
     )
 
 
+def job_status(job: run_v2.Job, execution: run_v2.Execution | None) -> JobStatus:
+    limits = job.template.template.containers[0].resources.limits
+    machine = f"cloudrun {limits.get('cpu')} vCPU / {limits.get('memory')}"
+    return status_from(job, execution, machine, shape_from_limits(limits))
+
+
+def is_duckless(job: run_v2.Job) -> bool:
+    return job.labels.get("app") == "duckless"
+
+
+def job_id_of_execution(execution: run_v2.Execution) -> str:
+    """projects/p/locations/r/jobs/<job id>/executions/<execution>"""
+    return execution.name.split("/jobs/", 1)[-1].split("/", 1)[0]
+
+
+def latest_by_job(executions: Iterable[run_v2.Execution]) -> dict[str, run_v2.Execution]:
+    """Each job's most recent execution (DuckLess runs one per job)."""
+    ordered = sorted(executions, key=lambda execution: execution.create_time)
+    return {job_id_of_execution(execution): execution for execution in ordered}
+
+
 # ---------- adapter ----------
 
 
@@ -168,13 +189,19 @@ class CloudRunExecutor:
 
     def get(self, job_id: str) -> JobStatus:
         job = self._job(job_id)
-        limits = job.template.template.containers[0].resources.limits
-        return status_from(
-            job,
-            self._latest_execution(job),
-            f"cloudrun {limits.get('cpu')} vCPU / {limits.get('memory')}",
-            shape_from_limits(limits),
-        )
+        return job_status(job, self._latest_execution(job))
+
+    def recent(self, limit: int) -> tuple[JobStatus, ...]:
+        """Two list calls whatever the number of jobs: the jobs, then the executions of every job."""
+        jobs = sorted(
+            filter(is_duckless, self._jobs.list_jobs(parent=self._parent())),
+            key=lambda job: job.create_time,
+            reverse=True,
+        )[:limit]
+        if not jobs:
+            return ()
+        executions = latest_by_job(self._executions.list_executions(parent=f"{self._parent()}/jobs/-"))
+        return tuple(job_status(job, executions.get(job.name.rsplit("/", 1)[-1])) for job in jobs)
 
     def cancel(self, job_id: str) -> None:
         execution = self._latest_execution(self._job(job_id))

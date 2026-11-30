@@ -84,6 +84,7 @@ def services(**overrides) -> tuple[Services, dict[str, list]]:
     base = Services(
         run_job=lambda request: calls["run"].append(request) or STATUS,
         get_job=lambda job_id: report(JobState.SUCCEEDED, metrics={"status": "succeeded"}),
+        list_jobs=lambda limit: (report(JobState.SUCCEEDED),)[:limit],
         job_logs=lambda job_id, since: (LogLine(NOW, "INFO", "job_done"),),
         cancel_job=lambda job_id: calls["cancel"].append(job_id),
         preflight=lambda machine, spot, local_ssd_count: None,
@@ -154,6 +155,16 @@ class TestClient:
         # then
         assert calls["cancel"] == ["dl-job-1"]
         assert logs[0].message == "job_done"
+
+    def test_given_jobs_when_listing_then_returns_the_reports_of_the_services(self) -> None:
+        # given
+        client = duckless.Client(services()[0])
+
+        # when
+        reports = client.list(limit=5)
+
+        # then
+        assert [r.status.state for r in reports] == [JobState.SUCCEEDED]
 
     def test_given_missing_settings_when_building_from_env_then_names_them(self) -> None:
         # when / then

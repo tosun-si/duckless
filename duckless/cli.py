@@ -96,6 +96,38 @@ def metrics_lines(metrics: Mapping[str, Any] | None) -> list[str]:
     return [summary, *error, *ran, *writes, *steps]
 
 
+def job_list_lines(reports: Iterable[JobReport]) -> list[str]:
+    """One line per job, newest first, then the total cost of the ended jobs that have one."""
+    reports = tuple(reports)
+    if not reports:
+        return ["no DuckLess job in this region"]
+    rows = [
+        (
+            r.status.job_id,
+            r.status.state.value,
+            r.status.executor.value,
+            f"{r.status.machine}{' spot' if r.status.spot else ''}",
+            f"{r.status.created_at:%Y-%m-%d %H:%M}",
+            f"{r.status.run_seconds:.0f}s" if r.status.run_seconds is not None else "-",
+            f"${r.cost.usd:.4f}" if r.cost else "-",
+        )
+        for r in reports
+    ]
+    header = ("JOB", "STATE", "ON", "MACHINE", "CREATED (UTC)", "RUN", "COST")
+    widths = [max(len(row[i]) for row in (header, *rows)) for i in range(len(header))]
+    lines = [
+        "  ".join(cell.ljust(width) for cell, width in zip(row, widths, strict=True)).rstrip()
+        for row in (header, *rows)
+    ]
+    costs = [r.cost for r in reports if r.cost]
+    total = (
+        [f"total ≈ ${sum(c.usd for c in costs):.4f} for {len(costs)} job(s), list prices of {costs[0].prices_as_of}"]
+        if costs
+        else []
+    )
+    return [*lines, *total]
+
+
 def last_preview(metrics: Mapping[str, Any] | None) -> list[list[str]]:
     """Rows of the last statement that returned some (the runner keeps up to 20)."""
     steps = (metrics or {}).get("steps", ())
@@ -429,6 +461,17 @@ def exec_(
 def status(ctx: typer.Context, job_id: str, project: Project = None, region: Region = None) -> None:
     """Job state, timeline and, once over, the runner's metrics."""
     _echo(report_lines(_scoped(ctx, project, region).services().get_job(job_id)))
+
+
+@app.command("list")
+def list_(
+    ctx: typer.Context,
+    limit: Annotated[int, typer.Option("--limit", "-n", min=1, help="How many jobs, newest first")] = 20,
+    project: Project = None,
+    region: Region = None,
+) -> None:
+    """Recent jobs of the region (Cloud Batch and Cloud Run), with what the ended ones cost."""
+    _echo(job_list_lines(_scoped(ctx, project, region).services().list_jobs(limit)))
 
 
 @app.command()

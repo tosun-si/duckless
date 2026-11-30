@@ -1,5 +1,7 @@
 """Executor on Cloud Batch: one task, one VM per job, deleted when the job ends."""
 
+from itertools import islice
+
 from google.api_core.exceptions import NotFound
 from google.cloud import batch_v1
 
@@ -14,6 +16,8 @@ SCRATCH_DEVICE = "scratch"
 # such as a Spot preemption (exit 50001). Batch allows a single lifecycle policy per task.
 RUNNER_EXIT_CODES = (1, 2)
 MAX_RETRIES = 2
+
+DUCKLESS_FILTER = 'labels.app="duckless"'
 
 # CANCELLED and cancel_job came with google-cloud-batch 0.17.34; Airflow 2.10 pins 0.17.33.
 CANCEL_MIN_VERSION = "0.17.34"
@@ -168,6 +172,14 @@ class BatchExecutor:
             return status_from_job(self._client.get_job(name=self._name(job_id)))
         except NotFound as e:
             raise JobNotFoundError(job_id) from e
+
+    def recent(self, limit: int) -> tuple[JobStatus, ...]:
+        jobs = self._client.list_jobs(
+            request=batch_v1.ListJobsRequest(
+                parent=self._parent(), filter=DUCKLESS_FILTER, order_by="create_time desc", page_size=limit
+            )
+        )
+        return tuple(status_from_job(job) for job in islice(jobs, limit))  # stops paging once enough
 
     def cancel(self, job_id: str) -> None:
         if not hasattr(self._client, "cancel_job"):
