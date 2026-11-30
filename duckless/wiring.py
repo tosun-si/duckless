@@ -20,12 +20,14 @@ from duckless.core.infra import DestroyPlan, InfraRequest, InfraStatus
 from duckless.core.job import JobReport, JobRequest, JobStatus, LogLine
 from duckless.core.lake import lake_env
 from duckless.core.preflight import PreflightReport
+from duckless.core.sizing import Sizing
 from duckless.settings import Settings
 
 
 @dataclass(frozen=True, slots=True)
 class Services:
     run_job: Callable[[JobRequest], JobStatus]
+    size_job: Callable[[JobRequest], Sizing]
     get_job: Callable[[str], JobReport]
     list_jobs: Callable[[int], tuple[JobReport, ...]]
     job_logs: Callable[[str, datetime | None], tuple[LogLine, ...]]
@@ -90,6 +92,7 @@ def gcp_services(settings: Settings) -> Services:
             nonce=lambda: uuid.uuid4().hex,
             platform_env={**lake_env(settings.lake), "DUCKLESS_CLI_VERSION": cli_version()},
         ),
+        size_job=lambda request: service.size_job(request, artifact_store=artifact_store()),
         get_job=lambda job_id: service.get_job(
             job_id, executor=executor(), artifact_store=artifact_store(), prices=price_table, region=settings.region
         ),

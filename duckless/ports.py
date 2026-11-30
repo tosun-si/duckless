@@ -44,6 +44,10 @@ class ArtifactStore(Protocol):
         """None until the runner has written them."""
         ...
 
+    def run_ids(self, prefix: str) -> tuple[str, ...]:
+        """Ids of the runs kept in the work bucket whose id starts with `prefix`, in any order."""
+        ...
+
 
 class LogReader(Protocol):
     def read(self, status: JobStatus, since: datetime | None = None, limit: int = 200) -> tuple[LogLine, ...]:

@@ -7,6 +7,7 @@ the GCP adapters. Rules stay in duckless.core, side effects go through the ports
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import datetime
+from itertools import islice
 from pathlib import Path
 
 from duckless.core.cost import PriceTable, job_cost
@@ -31,11 +32,25 @@ from duckless.core.infra import (
     runner_service_account,
     staging_bucket,
 )
-from duckless.core.job import JobReport, JobRequest, JobStatus, LogLine, merged_env, plan_job
+from duckless.core.job import (
+    JobReport,
+    JobRequest,
+    JobStatus,
+    LogLine,
+    job_id_head,
+    job_name,
+    merged_env,
+    plan_job,
+    runs_of,
+)
 from duckless.core.machine import resolve_machine
 from duckless.core.org_policy import CONSTRAINTS, org_policy_checks
 from duckless.core.preflight import PreflightReport, preflight_report, rejected_machine
+from duckless.core.sizing import HISTORY_RUNS, Sizing, choose_machine
 from duckless.ports import ArtifactStore, Executor, InfraBootstrap, InfraDeployer, LogReader, QuotaReader
+
+# Runs without metrics (running, killed) are skipped: read a few more than HISTORY_RUNS at most.
+MAX_METRICS_READS = 2 * HISTORY_RUNS
 
 
 def run_job(
@@ -54,6 +69,17 @@ def run_job(
     run_facts = {"DUCKLESS_IMAGE_REF": draft.image}  # recorded in the job's metrics
     env = merged_env(request.env, {**(platform_env or {}), **run_facts, **artifact_store.runner_env(draft.job_id)})
     return executor.submit(replace(draft, source_uri=source_uri, env=env))
+
+
+def size_job(request: JobRequest, *, artifact_store: ArtifactStore) -> Sizing:
+    """The machine for `--machine auto`, from the metrics of the job's recent runs (same name)."""
+    head = job_id_head(job_name(request))
+    candidates = runs_of(head, artifact_store.run_ids(head))[:MAX_METRICS_READS]
+    metrics = (artifact_store.read_metrics(job_id) for job_id in candidates)
+    history = tuple(islice((m for m in metrics if m), HISTORY_RUNS))  # stops reading once enough
+    return choose_machine(
+        history, placement=request.placement, spot=request.spot, local_ssd_count=request.local_ssd_count
+    )
 
 
 def get_job(

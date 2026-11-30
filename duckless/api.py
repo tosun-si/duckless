@@ -13,13 +13,14 @@ The same services as the CLI, without the terminal: nothing is printed, results 
 import os
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
 from duckless.core.errors import DucklessError
 from duckless.core.job import JobReport, JobRequest, JobState, JobStatus, LogLine
 from duckless.core.routing import Placement
+from duckless.core.sizing import AUTO
 from duckless.settings import Settings
 from duckless.wiring import Services, gcp_services
 
@@ -95,7 +96,8 @@ class Client:
         max_run_seconds: int = 3 * 3600,
         name: str | None = None,
     ) -> JobStatus:
-        """Submits a job and returns at once: a .sql or .py file for the runner, or an image and a command."""
+        """Submits a job and returns at once: a .sql or .py file for the runner, or an image and a command.
+        `machine="auto"` sizes it from the memory its previous runs used (same name)."""
         request = JobRequest(
             machine=machine,
             source=Path(source) if source is not None else None,
@@ -108,6 +110,8 @@ class Client:
             name=name,
             placement=Placement(on),
         )
+        if request.machine == AUTO:
+            request = replace(request, machine=self.services.size_job(request).machine)
         return self.services.run_job(request)
 
     def status(self, job_id: str) -> JobReport:

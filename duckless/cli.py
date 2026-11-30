@@ -24,6 +24,7 @@ from duckless.core.infra import (
 from duckless.core.job import JobReport, JobRequest, JobState, LogLine
 from duckless.core.preflight import PreflightReport
 from duckless.core.routing import ExecutorKind, Placement
+from duckless.core.sizing import AUTO
 from duckless.core.skills import SkillTarget, install_plan, installed_name, skill_dirs, stale
 from duckless.settings import Settings, SettingsError
 from duckless.wiring import InfraServices, Services, cli_version, gcp_infra_services, gcp_services
@@ -34,7 +35,14 @@ PREVIEW_COLUMN_WIDTH = 24
 
 app = typer.Typer(help="Serverless DuckDB on GCP.", no_args_is_help=True, pretty_exceptions_enable=False)
 
-Machine = Annotated[str, typer.Option("--machine", "-m", help="Compute Engine machine type, e.g. n2-highmem-32")]
+Machine = Annotated[
+    str,
+    typer.Option(
+        "--machine",
+        "-m",
+        help="Compute Engine machine type, e.g. n2-highmem-32, or auto: sized from the job's previous runs",
+    ),
+]
 Spot = Annotated[bool, typer.Option("--spot", help="Spot VM (cheaper, may be preempted and retried)")]
 LocalSsd = Annotated[
     int | None, typer.Option("--local-ssd", help="375 GB local SSDs for spill (default: smallest allowed)")
@@ -232,6 +240,10 @@ def _follow(services: Services, job_id: str) -> int:
 def _submit(cli: CliContext, request: JobRequest, wait: bool) -> None:
     services = cli.services()
     try:
+        if request.machine == AUTO:
+            sizing = services.size_job(request)
+            typer.echo(sizing.reason)
+            request = replace(request, machine=sizing.machine)
         status = services.run_job(request)
     except DucklessError as e:
         typer.echo(f"error: {e}", err=True)

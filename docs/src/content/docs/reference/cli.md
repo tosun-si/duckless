@@ -54,7 +54,7 @@ Both take:
 
 | Option | Default | |
 | --- | --- | --- |
-| `--machine`, `-m` | `n2-highmem-16` | Compute Engine machine type |
+| `--machine`, `-m` | `n2-highmem-16` | Compute Engine machine type, or `auto`: sized from the job's previous runs ([how](/duckless/guides/machines/#let-the-previous-runs-decide---machine-auto)) |
 | `--spot` | off | run on a Spot VM |
 | `--local-ssd` | smallest count the machine accepts | number of 375 GB local SSDs for spill |
 | `--env`, `-e` | none | `KEY=VALUE` passed to the job, repeatable |

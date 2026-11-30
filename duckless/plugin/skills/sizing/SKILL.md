@@ -44,5 +44,9 @@ Force with `--on batch` when a small job may spill heavily (Cloud Run has no dis
 - `duckless status <job-id>` shows `peak rss` and `spill`. Peak RSS well under the memory
   limit and no spill: go smaller (or to Cloud Run). Spill or OOM: more memory first
   (highmem, bigger size), then more local SSD.
+- For a job that already ran (same `--name` or file name), `-m auto` applies this rule itself:
+  smallest `n2-highmem` covering the largest peak memory + spill of its last 5 runs, +25 %, and
+  prints why. Pin `-m` instead when the job is CPU-bound and has a deadline: auto sizes on memory
+  only.
 
 Docs: https://tosun-si.github.io/duckless/guides/machines/

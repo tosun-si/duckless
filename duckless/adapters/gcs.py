@@ -37,6 +37,13 @@ class GcsArtifactStore:
             "DUCKLESS_METRICS_URI": f"gs://{self._bucket.name}/{run_object(job_id, METRICS_FILE)}",
         }
 
+    def run_ids(self, prefix: str) -> tuple[str, ...]:
+        # One "directory" per run: list the prefixes, not every object.
+        blobs = self._bucket.client.list_blobs(self._bucket, prefix=f"{RUNS_PREFIX}/{prefix}", delimiter="/")
+        for _ in blobs.pages:  # prefixes are filled while paging
+            pass
+        return tuple(p.removeprefix(f"{RUNS_PREFIX}/").rstrip("/") for p in blobs.prefixes)
+
     def read_metrics(self, job_id: str) -> Mapping[str, Any] | None:
         blob = self._bucket.blob(run_object(job_id, METRICS_FILE))
         return parse_metrics(blob.download_as_text()) if blob.exists() else None

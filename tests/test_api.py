@@ -8,6 +8,7 @@ import duckless
 from duckless.api import JobFailedError, JobTimeoutError, wait_for_job
 from duckless.core.job import JobReport, JobRequest, JobState, JobStatus, LogLine
 from duckless.core.routing import Placement
+from duckless.core.sizing import Sizing
 from duckless.settings import SettingsError
 from duckless.wiring import Services
 from tests.conftest import NOW
@@ -83,6 +84,7 @@ def services(**overrides) -> tuple[Services, dict[str, list]]:
     calls: dict[str, list] = {"run": [], "cancel": []}
     base = Services(
         run_job=lambda request: calls["run"].append(request) or STATUS,
+        size_job=lambda request: Sizing("n2-highmem-4", "auto: n2-highmem-4, test"),
         get_job=lambda job_id: report(JobState.SUCCEEDED, metrics={"status": "succeeded"}),
         list_jobs=lambda limit: (report(JobState.SUCCEEDED),)[:limit],
         job_logs=lambda job_id, since: (LogLine(NOW, "INFO", "job_done"),),

@@ -11,6 +11,11 @@ CLOUD_RUN_CPUS = (1, 2, 4, 6, 8)
 CLOUD_RUN_MAX_MEMORY_GIB = 32
 _MIN_CPU_FOR_MEMORY_GIB = ((24, 8), (16, 6), (8, 4), (4, 2), (0, 1))
 
+# Share of the machine's memory DuckDB gets (memory_limit). Batch: the runner's default.
+# Cloud Run has no local disk: /tmp and the spill live in memory, so DuckDB gets less.
+BATCH_MEMORY_FRACTION = 0.8
+CLOUD_RUN_MEMORY_FRACTION = 0.6
+
 
 class ExecutorKind(StrEnum):
     BATCH = "batch"
