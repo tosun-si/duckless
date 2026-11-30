@@ -36,3 +36,7 @@ class RoutingExecutor:
 
     def cancel(self, job_id: str) -> None:
         self._first(job_id, lambda executor: executor.cancel(job_id))
+
+    def recent(self, limit: int) -> tuple[JobStatus, ...]:
+        statuses = (status for kind in self._factories for status in self._executor(kind).recent(limit))
+        return tuple(sorted(statuses, key=lambda status: status.created_at, reverse=True)[:limit])

@@ -38,6 +38,7 @@ caller's credentials (Application Default Credentials), which need the
 | `run(image=…, command=[…], …)` | `JobStatus` | runs any image with a command, like `duckless exec` |
 | `status(job_id)` | `JobReport` | state, timeline, and the runner's metrics once the job is over |
 | `wait(job_id, *, poll_seconds, timeout_seconds, check)` | `JobReport` | blocks until the job ends |
+| `list(limit=20)` | `tuple[JobReport, …]` | recent jobs of the region, newest first, with the cost of the ended ones (no metrics) |
 | `cancel(job_id)` | `None` | cancels a queued or running job |
 | `logs(job_id, since)` | `tuple[LogLine, …]` | the runner's log lines, oldest first |
 

@@ -86,6 +86,24 @@ CLI, the runner and every DuckDB extension the job loaded. They follow the bucke
 lifecycle rule (30 days by default, `runs_retention_days` in the module): raise it to keep a
 longer history of what ran.
 
+### `duckless list`
+
+Recent jobs of the region, on Cloud Batch and Cloud Run Jobs, newest first, with what each ended job
+cost (same estimate as `status`) and the total:
+
+```text
+JOB                                STATE      ON     MACHINE             CREATED (UTC)     RUN  COST
+dl-costcheck-20261130-224802-e2b9  SUCCEEDED  batch  n2-standard-2 spot  2026-11-30 22:48  5s   $0.0010
+total ≈ $0.0010 for 1 job(s), list prices of 2026-11-30
+```
+
+| Option | Default | What |
+| --- | --- | --- |
+| `--limit`, `-n` | `20` | how many jobs |
+
+Cloud Batch keeps its jobs (60 days); `duckless destroy` deletes the Cloud Run jobs, so they leave the
+list.
+
 ### `duckless logs <job-id>`
 
 Runner logs from Cloud Logging. `--follow` (`-f`) keeps printing until the job ends.

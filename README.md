@@ -44,7 +44,8 @@ duckless init --project my-project --region europe-west1
 duckless preflight --machine n2-highmem-32 --spot
 duckless run job.sql --machine n2-highmem-32 --spot
 duckless exec --image <your-image> --machine n2-highmem-16 -- dbt build
-duckless status <job-id>
+duckless status <job-id>                     # state, metrics, cost
+duckless list                                # recent jobs and what they cost
 duckless logs <job-id> --follow
 duckless result <job-id>
 duckless destroy --project my-project       # removes what init created

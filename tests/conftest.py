@@ -44,6 +44,9 @@ class FakeExecutor:
         self.get(job_id)
         self.cancelled.append(job_id)
 
+    def recent(self, limit: int) -> tuple[JobStatus, ...]:
+        return tuple(self.get(job_id) for job_id in reversed(self.submitted))[:limit]
+
 
 class FakeArtifactStore:
     def __init__(self) -> None:

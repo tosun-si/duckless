@@ -72,6 +72,22 @@ def get_job(
     return JobReport(status, artifact_store.read_metrics(job_id), cost)
 
 
+def list_jobs(
+    limit: int,
+    *,
+    executor: Executor,
+    prices: Callable[[], PriceTable] | None = None,
+    region: str = "",
+) -> tuple[JobReport, ...]:
+    """Most recent jobs first, with the cost of the ended ones; no metrics (one GCS read per job)."""
+    statuses = executor.recent(limit)
+    table = prices() if prices is not None and any(s.state.is_terminal for s in statuses) else None
+    return tuple(
+        JobReport(status, cost=job_cost(status, region, table) if table and status.state.is_terminal else None)
+        for status in statuses
+    )
+
+
 def job_logs(
     job_id: str, *, executor: Executor, log_reader: LogReader, since: datetime | None = None, limit: int = 200
 ) -> tuple[LogLine, ...]:

@@ -128,6 +128,10 @@ class Client:
             raise JobFailedError(report)
         return report
 
+    def list(self, limit: int = 20) -> tuple[JobReport, ...]:
+        """Recent jobs of the region, newest first, with the cost of the ended ones (no metrics)."""
+        return self.services.list_jobs(limit)
+
     def cancel(self, job_id: str) -> None:
         self.services.cancel_job(job_id)
 
