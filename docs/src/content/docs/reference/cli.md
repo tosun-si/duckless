@@ -68,6 +68,19 @@ State, timeline, and once the job is over, the runner's metrics: duration of eac
 statement, peak memory, peak spill, and what ran: the image, the DuckDB version, the sha256 of the
 job's SQL or script, and each `to_bigquery` write (table, mode, rows, bytes billed).
 
+Once the job is over, it also shows what it cost:
+
+```text
+  cost ≈ $0.0010  (71s billed, list prices of 2026-11-30)
+```
+
+An estimate at list prices, never a bill: vCPU, memory and attached local SSD of the region, Spot
+prices when the job ran on Spot, for the time the machine was billed (on Cloud Batch, from the VM
+request to the end of the job, boot and retries included). It leaves out negotiated and committed
+use discounts, the boot disk, the network and the GCS or BigQuery the job used. The prices ship
+with each CLI release, from the Cloud Billing Catalog API: no API call, no IAM role. The line is
+missing when a price is unknown (a machine family DuckLess cannot size, a region without the price).
+
 The metrics are kept in the work bucket as `runs/<job-id>/metrics.json`, with the versions of the
 CLI, the runner and every DuckDB extension the job loaded. They follow the bucket's `runs/`
 lifecycle rule (30 days by default, `runs_retention_days` in the module): raise it to keep a

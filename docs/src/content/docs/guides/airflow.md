@@ -70,9 +70,13 @@ The task pushes a small summary of the job to XCom, for the tasks downstream:
   "machine": "cloudrun 2 vCPU / 8Gi",
   "seconds": 41.2,
   "peak_rss_gb": 3.1,
-  "bigquery_writes": [{"table": "my-project.finance.lines", "mode": "replace_partitions", "rows": 500000, "bytes_billed": 31457280, "seconds": {"total": 9.8}}]
+  "bigquery_writes": [{"table": "my-project.finance.lines", "mode": "replace_partitions", "rows": 500000, "bytes_billed": 31457280, "seconds": {"total": 9.8}}],
+  "cost_usd": 0.0034
 }
 ```
+
+`cost_usd` is the job's cost at list prices (DuckLess 0.7 and later, `null` when a price is unknown);
+what it counts is in the [CLI reference](/duckless/reference/cli/#duckless-status-job-id).
 
 ## Cancelling
 

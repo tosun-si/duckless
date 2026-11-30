@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from duckless import service
+from duckless.core.cost import PriceTable, Rates, RegionPrices
 from duckless.core.errors import InvalidJobError, InvalidLocalSsdCountError, JobNotFoundError
 from duckless.core.job import JobKind, JobRequest, JobState, JobStatus, LogLine
 from duckless.core.quota import Quota
@@ -165,6 +166,37 @@ class TestGetJob:
 
         # then
         assert report.metrics == {"status": "succeeded", "seconds": 44.4}
+
+    def test_given_finished_job_and_prices_when_getting_then_report_carries_its_cost(
+        self, executor: FakeExecutor, artifact_store: FakeArtifactStore, job_id: str
+    ) -> None:
+        # given: n2-highmem-16 on demand, two local SSDs, 600 s billed
+        executor.states[job_id] = JobState.SUCCEEDED
+        prices = PriceTable("2026-11-30", {"europe-west1": RegionPrices({"n2": Rates(0.03, 0.004)}, {}, 0.0001)})
+
+        # when
+        report = service.get_job(
+            job_id, executor=executor, artifact_store=artifact_store, prices=lambda: prices, region="europe-west1"
+        )
+
+        # then
+        assert report.cost is not None
+        assert report.cost.usd == round((16 * 0.03 + 128 * 0.004 + 750 * 0.0001) / 6, 4)
+
+    def test_given_running_job_when_getting_then_prices_are_not_loaded(
+        self, executor: FakeExecutor, artifact_store: FakeArtifactStore, job_id: str
+    ) -> None:
+        # given
+        executor.states[job_id] = JobState.RUNNING
+
+        def prices() -> PriceTable:
+            raise AssertionError("prices loaded for a running job")
+
+        # when
+        report = service.get_job(job_id, executor=executor, artifact_store=artifact_store, prices=prices)
+
+        # then
+        assert report.cost is None
 
     def test_given_unknown_job_when_getting_then_raises_not_found(
         self, executor: FakeExecutor, artifact_store: FakeArtifactStore

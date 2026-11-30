@@ -109,19 +109,37 @@ def build_job(spec: JobSpec, settings: Settings) -> batch_v1.Job:
     )
 
 
+_ENDED = ("to SUCCEEDED", "to FAILED", "to CANCELLED")
+
+
+def billed_window_seconds(events) -> float | None:
+    """From the VM request ("... to SCHEDULED") to the end: boot, image pull and Spot retries included.
+    An upper bound: a zone stockout before the VM exists is counted too."""
+    start = next((e.event_time for e in events if "to SCHEDULED" in e.description), None)
+    end = next((e.event_time for e in reversed(events) if any(s in e.description for s in _ENDED)), None)
+    return (end - start).total_seconds() if start and end and end >= start else None
+
+
+def local_ssd_gb(policy: batch_v1.AllocationPolicy.InstancePolicy) -> int:
+    return sum(d.new_disk.size_gb for d in policy.disks if d.new_disk.type_ == "local-ssd")
+
+
 def status_from_job(job: batch_v1.Job) -> JobStatus:
     policy = job.allocation_policy.instances[0].policy
+    state = _STATES.get(job.status.state, JobState.UNKNOWN)
+    run_seconds = job.status.run_duration.total_seconds() if job.status.run_duration else None
+    events = job.status.status_events
     return JobStatus(
         job_id=job.name.rsplit("/", 1)[-1],
         uid=job.uid,
-        state=_STATES.get(job.status.state, JobState.UNKNOWN),
+        state=state,
         machine=policy.machine_type,
         spot=policy.provisioning_model == batch_v1.AllocationPolicy.ProvisioningModel.SPOT,
         created_at=job.create_time,
-        run_seconds=job.status.run_duration.total_seconds() if job.status.run_duration else None,
-        events=tuple(
-            JobEvent(at=e.event_time, description=e.description.split(" for job ")[0]) for e in job.status.status_events
-        ),
+        run_seconds=run_seconds,
+        events=tuple(JobEvent(at=e.event_time, description=e.description.split(" for job ")[0]) for e in events),
+        billed_seconds=(billed_window_seconds(events) or run_seconds) if state.is_terminal else None,
+        local_ssd_gb=local_ssd_gb(policy),
     )
 
 

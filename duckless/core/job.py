@@ -5,11 +5,14 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from duckless.core.errors import InvalidJobError
 from duckless.core.machine import MachineType, resolve_machine, validate_local_ssd_count
-from duckless.core.routing import ExecutorKind, Placement, choose_executor, cloud_run_shape
+from duckless.core.routing import CloudRunShape, ExecutorKind, Placement, choose_executor, cloud_run_shape
+
+if TYPE_CHECKING:  # duckless.core.cost prices a JobStatus
+    from duckless.core.cost import CostEstimate
 
 MAX_JOB_ID_LENGTH = 63
 SOURCE_KINDS = {".sql": "sql", ".py": "py"}
@@ -105,14 +108,20 @@ class JobStatus:
     run_seconds: float | None = None
     events: tuple[JobEvent, ...] = ()
     executor: ExecutorKind = ExecutorKind.BATCH
+    # What the bill is made of, once the job has ended: machine time (boot and retries included,
+    # unlike run_seconds), attached local SSD, the Cloud Run size.
+    billed_seconds: float | None = None
+    local_ssd_gb: int = 0
+    cloud_run_shape: CloudRunShape | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class JobReport:
-    """Status, plus the runner's metrics once the job is over."""
+    """Status, plus the runner's metrics and the estimated cost once the job is over."""
 
     status: JobStatus
     metrics: Mapping[str, Any] | None = None
+    cost: "CostEstimate | None" = None
 
 
 @dataclass(frozen=True, slots=True)

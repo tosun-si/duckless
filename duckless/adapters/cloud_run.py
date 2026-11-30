@@ -5,6 +5,7 @@ job (named after the job id) and a single execution. It starts in seconds but ha
 DuckDB spills to an in-memory /tmp, so it is meant for jobs that fit in memory.
 """
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
 
 from google.api_core.exceptions import NotFound
@@ -12,7 +13,7 @@ from google.cloud import run_v2
 
 from duckless.core.errors import JobNotFoundError
 from duckless.core.job import JobEvent, JobKind, JobSpec, JobState, JobStatus
-from duckless.core.routing import ExecutorKind, cloud_run_shape
+from duckless.core.routing import CloudRunShape, ExecutorKind, cloud_run_shape
 from duckless.settings import Settings
 
 # No local disk: leave room for the in-memory /tmp and Python next to DuckDB.
@@ -101,7 +102,17 @@ def execution_state(execution: run_v2.Execution | None) -> JobState:
     return JobState.SCHEDULED
 
 
-def status_from(job: run_v2.Job, execution: run_v2.Execution | None, machine: str) -> JobStatus:
+def shape_from_limits(limits: Mapping[str, str]) -> CloudRunShape | None:
+    """The size DuckLess gave the job (`{"cpu": "4", "memory": "16Gi"}`); None for any other format."""
+    cpu, memory = limits.get("cpu", ""), limits.get("memory", "")
+    if not cpu.isdigit() or not memory.endswith("Gi") or not memory[:-2].isdigit():
+        return None
+    return CloudRunShape(int(cpu), int(memory[:-2]))
+
+
+def status_from(
+    job: run_v2.Job, execution: run_v2.Execution | None, machine: str, shape: CloudRunShape | None = None
+) -> JobStatus:
     start, end = (execution.start_time, execution.completion_time) if execution else (None, None)
     run_seconds = (end - start).total_seconds() if start and end and end.year > 1970 else None
     events = tuple(
@@ -122,6 +133,9 @@ def status_from(job: run_v2.Job, execution: run_v2.Execution | None, machine: st
         run_seconds=run_seconds,
         events=events,
         executor=ExecutorKind.CLOUD_RUN,
+        # Billed per instance second, from start to completion; no Spot, no local disk.
+        billed_seconds=run_seconds,
+        cloud_run_shape=shape,
     )
 
 
@@ -154,9 +168,12 @@ class CloudRunExecutor:
 
     def get(self, job_id: str) -> JobStatus:
         job = self._job(job_id)
-        shape = job.template.template.containers[0].resources.limits
+        limits = job.template.template.containers[0].resources.limits
         return status_from(
-            job, self._latest_execution(job), f"cloudrun {shape.get('cpu')} vCPU / {shape.get('memory')}"
+            job,
+            self._latest_execution(job),
+            f"cloudrun {limits.get('cpu')} vCPU / {limits.get('memory')}",
+            shape_from_limits(limits),
         )
 
     def cancel(self, job_id: str) -> None:

@@ -4,6 +4,7 @@ Adapters are built lazily (and once): `duckless --help` or a rejected job must n
 for, or fail on, Google credential discovery.
 """
 
+import json
 import time
 import uuid
 from collections.abc import Callable
@@ -14,6 +15,7 @@ from importlib import metadata, resources
 from pathlib import Path
 
 from duckless import service
+from duckless.core.cost import PriceTable
 from duckless.core.infra import DestroyPlan, InfraRequest, InfraStatus
 from duckless.core.job import JobReport, JobRequest, JobStatus, LogLine
 from duckless.core.lake import lake_env
@@ -87,7 +89,9 @@ def gcp_services(settings: Settings) -> Services:
             nonce=lambda: uuid.uuid4().hex,
             platform_env={**lake_env(settings.lake), "DUCKLESS_CLI_VERSION": cli_version()},
         ),
-        get_job=lambda job_id: service.get_job(job_id, executor=executor(), artifact_store=artifact_store()),
+        get_job=lambda job_id: service.get_job(
+            job_id, executor=executor(), artifact_store=artifact_store(), prices=price_table, region=settings.region
+        ),
         job_logs=lambda job_id, since: service.job_logs(
             job_id, executor=executor(), log_reader=log_reader(), since=since
         ),
@@ -96,6 +100,12 @@ def gcp_services(settings: Settings) -> Services:
             machine, spot=spot, local_ssd_count=local_ssd_count, quota_reader=quota_reader(), region=settings.region
         ),
     )
+
+
+@cache
+def price_table() -> PriceTable:
+    """List prices shipped with the package (scripts/update_prices.py), read on the first ended job."""
+    return PriceTable.from_dict(json.loads((resources.files("duckless") / "prices.json").read_text()))
 
 
 IAM_PROPAGATION_SECONDS = 60

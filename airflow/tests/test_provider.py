@@ -9,6 +9,7 @@ from duckless_airflow.operators import DuckLessRunOperator, job_summary, resolve
 from duckless_airflow.triggers import DuckLessJobTrigger
 
 import duckless
+from duckless.core.cost import CostEstimate
 from duckless.core.job import JobReport, JobState, JobStatus
 from duckless.core.routing import ExecutorKind
 
@@ -82,7 +83,15 @@ class TestHelpers:
             "seconds": 41.2,
             "peak_rss_gb": 3.1,
             "bigquery_writes": [{"table": "p.d.t", "rows": 10}],
+            "cost_usd": None,
         }
+
+    def test_given_a_report_with_a_cost_when_summarizing_then_the_cost_is_pushed(self) -> None:
+        # given
+        priced = replace(report(JobState.SUCCEEDED, METRICS), cost=CostEstimate(0.0912, 252.0, "2026-11-30"))
+
+        # when / then
+        assert job_summary(priced)["cost_usd"] == 0.0912
 
     def test_given_the_package_when_airflow_reads_it_then_provider_info(self) -> None:
         # when

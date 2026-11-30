@@ -36,6 +36,8 @@ class FakeExecutor:
             machine=spec.machine.name,
             spot=spec.spot,
             created_at=NOW,
+            billed_seconds=600.0 if self.states[job_id].is_terminal else None,
+            local_ssd_gb=375 * spec.local_ssd_count,
         )
 
     def cancel(self, job_id: str) -> None:
