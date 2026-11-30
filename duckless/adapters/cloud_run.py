@@ -13,11 +13,11 @@ from google.cloud import run_v2
 
 from duckless.core.errors import JobNotFoundError
 from duckless.core.job import JobEvent, JobKind, JobSpec, JobState, JobStatus
-from duckless.core.routing import CloudRunShape, ExecutorKind, cloud_run_shape
+from duckless.core.routing import CLOUD_RUN_MEMORY_FRACTION, CloudRunShape, ExecutorKind, cloud_run_shape
 from duckless.settings import Settings
 
 # No local disk: leave room for the in-memory /tmp and Python next to DuckDB.
-MEMORY_FRACTION = "0.6"
+MEMORY_FRACTION = str(CLOUD_RUN_MEMORY_FRACTION)
 # Measured on Cloud Run: the first GCS call over gRPC waits ~37 s before falling back (51.7 s vs
 # 14.5 s for the same job), so Cloud Run jobs default to HTTP.
 GCS_GRPC = "false"

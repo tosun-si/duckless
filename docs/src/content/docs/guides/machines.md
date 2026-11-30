@@ -47,6 +47,28 @@ your own Python objects, lower the fraction:
 duckless run job.py -m n2-highmem-32 -e DUCKLESS_MEMORY_FRACTION=0.6
 ```
 
+### Let the previous runs decide: `--machine auto`
+
+Once a job has run, `--machine auto` (`-m auto`) sizes it from what its last runs used:
+
+```bash
+duckless run daily_revenue.sql -m auto
+# auto: n2-highmem-16, 5 previous run(s) needed up to 52.0 GB (peak memory + spill), +25 %
+```
+
+- **Same job** means same name: `--name`, or the file name (`daily_revenue`), or the command for
+  `exec`. The five most recent runs with metrics count (the work bucket keeps them 30 days).
+- **What a run needed**: its peak memory plus its peak spill when it succeeded; at least twice its
+  memory limit when it ran out of memory. Other failures say nothing about memory and are skipped.
+- **The machine**: the smallest `n2-highmem` whose memory for DuckDB covers the largest need +25 %.
+  Small sizes go to Cloud Run Jobs when nothing asks for Batch (`--spot`, `--local-ssd`, `--on batch`),
+  where DuckDB gets 60 % of the memory instead of 80 %.
+- **No history yet**: `n2-highmem-16`, the default.
+
+Memory decides, not CPU: a job that needed little memory gets fewer vCPUs, so a parallel,
+CPU-bound job runs longer on it, for about the same cost. Pin `-m` for a job with a deadline.
+`--spot`, `--local-ssd` and `--on` apply as usual. From Python: `client.run(..., machine="auto")`.
+
 ## Spill on local SSD
 
 When a query needs more memory than it has, DuckDB writes intermediate data to disk instead

@@ -1,6 +1,7 @@
 """A DuckLess job: what is asked, what is submitted, where it stands."""
 
-from collections.abc import Mapping
+import re
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
@@ -145,12 +146,27 @@ def job_id_is_valid(job_id: str) -> bool:
     )
 
 
+# -<yyyymmdd-hhmmss>-<nonce4> after the head of every job id.
+_JOB_ID_SUFFIX_LENGTH = 21
+_JOB_ID_SUFFIX = re.compile(r"^-\d{8}-\d{6}-[0-9a-z]{4}$")
+
+
+def job_id_head(name: str) -> str:
+    """dl-<name>, cut so that the whole id stays a valid Batch id: what every run of a job shares."""
+    slug = "".join(c if c.isalnum() else "-" for c in name.lower()).strip("-")
+    return f"dl-{slug}"[: MAX_JOB_ID_LENGTH - _JOB_ID_SUFFIX_LENGTH].rstrip("-")
+
+
 def new_job_id(name: str, now: datetime, nonce: str) -> str:
     """dl-<name>-<yyyymmdd-hhmmss>-<nonce4>, always a valid Batch id."""
-    slug = "".join(c if c.isalnum() else "-" for c in name.lower()).strip("-")
-    suffix = f"-{now:%Y%m%d-%H%M%S}-{nonce[:4].lower()}"
-    head = f"dl-{slug}"[: MAX_JOB_ID_LENGTH - len(suffix)].rstrip("-")
-    return f"{head}{suffix}"
+    return f"{job_id_head(name)}-{now:%Y%m%d-%H%M%S}-{nonce[:4].lower()}"
+
+
+def runs_of(head: str, job_ids: Iterable[str]) -> tuple[str, ...]:
+    """Ids of the runs of the job with this head, newest first (the id holds the submit time).
+    `dl-daily` does not match `dl-daily-revenue-…`."""
+    runs = (i for i in job_ids if i.startswith(head) and _JOB_ID_SUFFIX.match(i[len(head) :]))
+    return tuple(sorted(runs, key=lambda i: i[len(head) :], reverse=True))
 
 
 def job_kind(request: JobRequest) -> JobKind:

@@ -52,6 +52,7 @@ class FakeArtifactStore:
     def __init__(self) -> None:
         self.uploads: dict[str, Path] = {}
         self.metrics: dict[str, Mapping[str, Any]] = {}
+        self.reads: list[str] = []
 
     def upload_source(self, job_id: str, source: Path) -> str:
         self.uploads[job_id] = source
@@ -61,7 +62,11 @@ class FakeArtifactStore:
         return {"DUCKLESS_JOB_ID": job_id, "DUCKLESS_BUCKET": "work"}
 
     def read_metrics(self, job_id: str) -> Mapping[str, Any] | None:
+        self.reads.append(job_id)
         return self.metrics.get(job_id)
+
+    def run_ids(self, prefix: str) -> tuple[str, ...]:
+        return tuple(job_id for job_id in self.metrics if job_id.startswith(prefix))
 
 
 class FakeLogReader:
