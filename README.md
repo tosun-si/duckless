@@ -58,10 +58,10 @@ and CI/CD instead, with their deployment identity, and never run `init`:
 
 ```hcl
 module "duckless" {
-  source           = "git::https://github.com/tosun-si/duckless.git//duckless/terraform?ref=v0.7.0"
+  source           = "git::https://github.com/tosun-si/duckless.git//duckless/terraform?ref=v0.8.0"
   project_id       = "my-project"
   region           = "europe-west1"
-  runner_image_tag = "0.7.0"
+  runner_image_tag = "0.8.0"
 }
 ```
 
