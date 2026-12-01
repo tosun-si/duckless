@@ -50,8 +50,15 @@ class TestChooseMachine:
         assert "no previous run" in sizing.reason
 
     def test_given_a_small_job_when_sizing_then_smallest_size_on_cloud_run_memory(self) -> None:
-        # when: 3 GB +25 % fits the 9.6 GB DuckDB gets on Cloud Run with 16 GiB
+        # when: 3 GB +25 % fits the 4.8 GB DuckDB gets on Cloud Run with 8 GiB (2 vCPU)
         sizing = choose_machine([succeeded(3.0)])
+
+        # then
+        assert sizing.machine == "n2-standard-2"
+
+    def test_given_a_job_over_the_smallest_size_when_sizing_then_first_highmem(self) -> None:
+        # when: 6 GB +25 % = 7.5 GB, over 4.8 GB, within the 9.6 GB of n2-highmem-2 on Cloud Run
+        sizing = choose_machine([succeeded(6.0)])
 
         # then
         assert sizing.machine == "n2-highmem-2"
@@ -83,7 +90,7 @@ class TestChooseMachine:
         # when: Spot forces Batch, where DuckDB gets 80 % of the 16 GiB
         sizing = choose_machine([succeeded(10.0)], spot=True)
 
-        # then: 12.5 GB <= 12.8 GB
+        # then: 12.5 GB is over the 6.4 GB of n2-standard-2, within the 12.8 GB of n2-highmem-2
         assert sizing.machine == "n2-highmem-2"
 
     def test_given_cloud_run_placement_and_a_need_too_big_for_it_when_sizing_then_raises(self) -> None:
