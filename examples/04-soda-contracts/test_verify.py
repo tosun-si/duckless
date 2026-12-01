@@ -45,7 +45,7 @@ class TestContractToDuckDB:
 
         # then
         assert con.sql("SELECT customer_id FROM customers").fetchall() == [(1,)]
-        assert con.sql("SELECT count(*) FROM reject_errors").fetchone()[0] == 2
+        assert con.sql("SELECT count(*) FROM reject_errors").fetchall()[0][0] == 2
         assert dict(con.sql("DESCRIBE customers").fetchall()[i][:2] for i in range(6))["signup_date"] == "DATE"
 
     def test_given_column_without_type_when_reading_then_refused(self) -> None:

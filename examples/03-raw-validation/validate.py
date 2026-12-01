@@ -157,21 +157,21 @@ SELECT 'unparsable_line', CAST(line AS VARCHAR), error_message FROM reject_error
 
 def main() -> None:
     con = connect()
-    text = con.sql(f"SELECT content FROM read_text({literal(os.environ['RULES'])})").fetchone()[0]
+    text = con.sql(f"SELECT content FROM read_text({literal(os.environ['RULES'])})").fetchall()[0][0]
     rules = Rules.model_validate(yaml.safe_load(Template(text).safe_substitute(os.environ)))
     log("rules_valid", rules=len(rules.rules), source=rules.source.path)
 
     started = time.perf_counter()
     con.sql(read_source_sql(rules.source))
     con.sql(violations_sql(rules))
-    lines = con.sql("SELECT count(*) FROM source").fetchone()[0]
-    rejected = con.sql("SELECT count(*) FROM reject_errors").fetchone()[0]
+    lines = con.sql("SELECT count(*) FROM source").fetchall()[0][0]
+    rejected = con.sql("SELECT count(*) FROM reject_errors").fetchall()[0][0]
     checked_in = round(time.perf_counter() - started, 2)
 
     con.sql(f"COPY violations TO {literal(rules.report + '/errors')} (FORMAT parquet, PER_THREAD_OUTPUT, OVERWRITE)")
     per_rule = dict(con.sql("SELECT rule, count(*) FROM violations GROUP BY ALL ORDER BY ALL").fetchall())
     bad_lines = (
-        con.sql("SELECT count(DISTINCT record_key) FROM violations WHERE rule <> 'unparsable_line'").fetchone()[0]
+        con.sql("SELECT count(DISTINCT record_key) FROM violations WHERE rule <> 'unparsable_line'").fetchall()[0][0]
         + rejected
     )
     error_rate = bad_lines / max(lines + rejected, 1)

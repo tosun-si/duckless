@@ -32,7 +32,7 @@ def read_bigquery(
     """A DuckDB relation over a BigQuery table: query it in SQL, or get Arrow, pandas or Polars from it.
 
     orders = read_bigquery(con, "my-project.sales.orders", ["order_id", "amount"], "order_date >= '2026-01-01'")
-    for batch in orders.fetch_record_batch():   # Arrow batches, never the whole table in memory
+    for batch in orders.to_arrow_reader():   # Arrow batches, never the whole table in memory
         ...
     """
     con.sql("LOAD bigquery")

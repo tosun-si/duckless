@@ -39,7 +39,7 @@ con = connect()
 orders = read_bigquery(con, "my-project.sales.orders", ["order_id", "amount"], "order_date >= DATE '2026-01-01'")
 
 orders.create_view("orders")  # then SQL, Arrow UDFs...
-for batch in orders.fetch_record_batch():  # ...or Arrow batches, never the whole table in memory
+for batch in orders.to_arrow_reader():  # ...or Arrow batches, never the whole table in memory
     ...
 df = orders.pl()  # ...or Polars (orders.df() for pandas), when it fits
 ```

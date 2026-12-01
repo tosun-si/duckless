@@ -34,7 +34,7 @@ for statement in session_sql(runtime_settings()):
         con.sql(statement)
 
 # A job's last SELECT is fetched in Python: TIMESTAMPTZ values need pytz.
-assert con.sql("SELECT TIMESTAMPTZ '2026-10-08 10:00:00+00' AS t").fetchone()[0].year == 2026
+assert con.sql("SELECT TIMESTAMPTZ '2026-10-08 10:00:00+00' AS t").fetchall()[0][0].year == 2026
 assert cpus_from_quota("800000 100000") == 8
 assert open_files_target(1024, 524288) == 65536 and open_files_target(1024, 4096) == 4096
 assert raise_open_files_limit() >= 1024
@@ -59,6 +59,6 @@ assert scan_sql("p:d.t", ["a"], "x = 'y'") == expected
 for extension in ("excel", "avro", "iceberg", "bigquery"):
     con.sql(f"LOAD {extension}")
 con.sql("COPY (SELECT 1 AS a) TO '/tmp/smoke.xlsx' (FORMAT xlsx, HEADER true)")
-assert con.sql("SELECT a FROM read_xlsx('/tmp/smoke.xlsx')").fetchone()[0] == 1
+assert con.sql("SELECT a FROM read_xlsx('/tmp/smoke.xlsx')").fetchall()[0][0] == 1
 extensions = "gcs, tpch, ducklake, postgres, excel, avro, iceberg, bigquery"
 print(f"smoke ok: duckdb {duckdb.__version__}, {extensions}, proxy, no httpfs")

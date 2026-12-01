@@ -63,7 +63,7 @@ con = connect()
 orders = con.sql(f"SELECT * FROM read_parquet('gs://{bucket}/raw/orders/*.parquet')")
 copy_to_parquet(con, "SELECT * FROM orders WHERE amount > 0", f"gs://{bucket}/clean/orders")
 
-log("orders_cleaned", rows=con.sql("SELECT count(*) FROM orders").fetchone()[0])
+log("orders_cleaned", rows=con.sql("SELECT count(*) FROM orders").fetchall()[0][0])
 ```
 
 `log()` writes one JSON line on stdout; it shows up as a structured entry in Cloud Logging

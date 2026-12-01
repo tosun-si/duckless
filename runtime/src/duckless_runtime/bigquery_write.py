@@ -303,7 +303,7 @@ def to_bigquery(
         copy_to_parquet(con, query, prefix)
         seconds["parquet"] = round(time.monotonic() - tick, 2)
         files = f"{prefix}/*.parquet"
-        written = con.sql(f"SELECT count(*) FROM read_parquet('{files}')").fetchone()[0]  # footers only
+        written = con.sql(f"SELECT count(*) FROM read_parquet('{files}')").fetchall()[0][0]  # footers only
         empty = empty_write_problem(mode, written, allow_empty)
         if empty:
             raise ValueError(f"to_bigquery({table}, mode={mode}): {empty}")
@@ -315,7 +315,7 @@ def to_bigquery(
         if checks:
             tick = time.monotonic()
             row = con.sql(checks)
-            found = data_problems(dict(zip(row.columns, row.fetchone(), strict=True)))
+            found = data_problems(dict(zip(row.columns, row.fetchall()[0], strict=True)))
             seconds["checks"] = round(time.monotonic() - tick, 2)
             if found:
                 raise ValueError(f"to_bigquery({table}, mode={mode}): " + "; ".join(found))
