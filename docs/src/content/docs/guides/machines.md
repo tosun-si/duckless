@@ -60,7 +60,8 @@ duckless run daily_revenue.sql -m auto
   `exec`. The five most recent runs with metrics count (the work bucket keeps them 30 days).
 - **What a run needed**: its peak memory plus its peak spill when it succeeded; at least twice its
   memory limit when it ran out of memory. Other failures say nothing about memory and are skipped.
-- **The machine**: the smallest `n2-highmem` whose memory for DuckDB covers the largest need +25 %.
+- **The machine**: the smallest of `n2-standard-2`, then the `n2-highmem` sizes, whose memory for DuckDB
+  covers the largest need +25 %.
   Small sizes go to Cloud Run Jobs when nothing asks for Batch (`--spot`, `--local-ssd`, `--on batch`),
   where DuckDB gets 60 % of the memory instead of 80 %.
 - **No history yet**: `n2-highmem-16`, the default.

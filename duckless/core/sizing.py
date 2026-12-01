@@ -5,7 +5,8 @@ a parallel job slower for about the same cost. The rule:
 
 - each recent run tells how much memory the job needed: peak RSS + peak spill when it succeeded,
   at least twice its memory limit when it ran out of memory; other failures tell nothing;
-- the job gets the smallest n2-highmem whose memory for DuckDB covers the largest need + 25 %;
+- the job gets the smallest machine of LADDER (n2-standard-2, then n2-highmem) whose memory for
+  DuckDB covers the largest need + 25 %;
   small sizes run on Cloud Run Jobs when nothing else asks for Batch (same rule as `--on auto`);
 - a job without usable history gets DEFAULT_MACHINE.
 """
@@ -28,7 +29,8 @@ AUTO = "auto"
 DEFAULT_MACHINE = "n2-highmem-16"
 HISTORY_RUNS = 5
 HEADROOM = 1.25
-LADDER = tuple(f"n2-highmem-{vcpus}" for vcpus in (2, 4, 8, 16, 32, 48, 64, 80, 96, 128))
+# n2-standard-2 first: 8 GB is a 2 vCPU Cloud Run job, where n2-highmem-2 (16 GB) needs 4 vCPU there.
+LADDER = ("n2-standard-2", *(f"n2-highmem-{vcpus}" for vcpus in (2, 4, 8, 16, 32, 48, 64, 80, 96, 128)))
 _OUT_OF_MEMORY = ("Out of Memory", "MemoryError")
 
 
