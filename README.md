@@ -28,8 +28,11 @@ Nothing runs between jobs. Jobs read Parquet, CSV, JSON, Excel and
 [write BigQuery tables](https://tosun-si.github.io/duckless/guides/bigquery-writes/); optional
 [DuckLake](https://tosun-si.github.io/duckless/guides/ducklake/) tables on a Cloud SQL catalog, and
 [Agent Skills](https://tosun-si.github.io/duckless/guides/agent-skills/) for coding agents.
+Each ended job shows [what it cost](https://tosun-si.github.io/duckless/reference/cli/#duckless-status-job-id)
+at list prices, and `-m auto` [sizes a job](https://tosun-si.github.io/duckless/guides/machines/#let-the-previous-runs-decide---machine-auto)
+from the memory its previous runs used.
 
-> Status: v0.4, young and tested on real projects. Changes are listed in the
+> Status: v0.8, young and tested on real projects. Changes are listed in the
 > [GitHub Releases](https://github.com/tosun-si/duckless/releases); the
 > [benchmarks](https://tosun-si.github.io/duckless/benchmarks/) have the measurements behind the design.
 
@@ -43,6 +46,7 @@ duckless init --project my-project --region europe-west1
 
 duckless preflight --machine n2-highmem-32 --spot
 duckless run job.sql --machine n2-highmem-32 --spot
+duckless run job.sql --machine auto          # sized from the job's previous runs
 duckless exec --image <your-image> --machine n2-highmem-16 -- dbt build
 duckless status <job-id>                     # state, metrics, cost
 duckless list                                # recent jobs and what they cost

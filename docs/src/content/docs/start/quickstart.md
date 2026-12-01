@@ -81,7 +81,12 @@ run. Then:
 ```bash
 duckless result <job-id>    # rows of the last SELECT
 duckless logs <job-id>      # runner logs from Cloud Logging
+duckless status <job-id>    # timeline, metrics and what the job cost
+duckless list               # recent jobs and their cost
 ```
+
+Run it again with `--machine auto`: DuckLess sizes it from the memory the first run used, and
+says why.
 
 ## Clean up
 

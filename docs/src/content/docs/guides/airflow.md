@@ -45,7 +45,7 @@ module). The triggerer must be enabled (it is by default on Composer 3).
 | Parameter | Default | |
 | --- | --- | --- |
 | `source` | | a `.sql` or `.py` file: relative to the DAG file, absolute, or `gs://` |
-| `machine` | `n2-highmem-16` | the machine type; `on="auto"` sends it to Cloud Run Jobs when it fits there |
+| `machine` | `n2-highmem-16` | the machine type, or `"auto"` to [size it from its previous runs](/duckless/guides/machines/#let-the-previous-runs-decide---machine-auto); `on="auto"` sends it to Cloud Run Jobs when it fits there |
 | `spot`, `local_ssd_count` | `False`, smallest valid | as for `duckless run` |
 | `env` | `{}` | variables for the job (`${VAR}` in SQL, `os.environ` in Python); templated |
 | `on` | `auto` | `auto`, `batch` or `cloudrun` |
