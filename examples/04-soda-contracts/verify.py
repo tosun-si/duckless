@@ -68,11 +68,11 @@ def main() -> None:
     from soda_duckdb.common.data_sources.duckdb_data_source_connection import DuckDBDataSource
 
     con = connect()
-    contract_text = con.sql(f"SELECT content FROM read_text({literal(os.environ['CONTRACT'])})").fetchone()[0]
+    contract_text = con.sql(f"SELECT content FROM read_text({literal(os.environ['CONTRACT'])})").fetchall()[0][0]
     contract = yaml.safe_load(contract_text)
     started = time.perf_counter()
     con.sql(read_csv_sql(contract, os.environ["SOURCE"]))
-    rejected = con.sql("SELECT count(*) FROM reject_errors").fetchone()[0]
+    rejected = con.sql("SELECT count(*) FROM reject_errors").fetchall()[0][0]
     loaded_in = round(time.perf_counter() - started, 2)
 
     source = DuckDBDataSourceImpl(

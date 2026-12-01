@@ -52,7 +52,7 @@ on every thread. A row-by-row Python function would be hundreds of times slower.
 its own, without BigQuery (`test_score_orders.py`).
 
 `read_bigquery` returns a DuckDB relation: query it in SQL as here, or get Arrow batches
-(`fetch_record_batch()`), pandas or Polars from it.
+(`to_arrow_reader()`), pandas or Polars from it.
 
 ## Writing back to BigQuery
 

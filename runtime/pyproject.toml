@@ -4,7 +4,7 @@ version = "0.8.1"
 description = "DuckLess runner: DuckDB tuned for the VM, GCS via ADC"
 requires-python = ">=3.13"
 dependencies = [
-    "duckdb==1.5.6",
+    "duckdb==2.0.1",
     "google-cloud-bigquery>=3.38",  # to_bigquery: load jobs and the SQL after them
     "numpy>=2.3",  # DuckDB Python UDFs need it
     "pyarrow>=21",  # vectorized (arrow) UDFs

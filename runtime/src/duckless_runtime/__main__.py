@@ -71,7 +71,8 @@ def watch_peak_spill(path: Path, stop: threading.Event, every_s: float = 1.0) ->
 
 def read_source(con: duckdb.DuckDBPyConnection, uri: str) -> str:
     if uri.startswith(GCS_SCHEMES):
-        return con.execute("SELECT content FROM read_text(?)", [uri]).fetchone()[0]
+        # fetchall: since DuckDB 2.0 a result left unread blocks the connection (fetchone leaves it open).
+        return con.execute("SELECT content FROM read_text(?)", [uri]).fetchall()[0][0]
     return Path(uri).read_text()
 
 
@@ -82,6 +83,7 @@ def run_statement(con: duckdb.DuckDBPyConnection, index: int, statement) -> dict
     preview = (
         tuple(tuple(map(str, row)) for row in con.fetchmany(PREVIEW_ROWS)) if statement.type in ROW_STATEMENTS else ()
     )
+    con.abort()  # drop the rows past the preview: since DuckDB 2.0 an unread result blocks the next statement
     step = {
         "index": index,
         "type": statement.type.name,

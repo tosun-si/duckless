@@ -153,7 +153,7 @@ class TestDataChecks:
         # when
         sql = data_checks_sql(str(path), "merge", ("entry_id", "line_no"), "posting_date")
         row = con.sql(sql)
-        problems = data_problems(dict(zip(row.columns, row.fetchone(), strict=True)))
+        problems = data_problems(dict(zip(row.columns, row.fetchall()[0], strict=True)))
 
         # then
         assert problems == (

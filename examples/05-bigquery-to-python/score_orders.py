@@ -47,7 +47,7 @@ def main() -> None:
         "FROM orders",
         out,
     )
-    rows, average = con.sql(f"SELECT count(*), round(avg(score), 3) FROM read_parquet('{out}/*.parquet')").fetchone()
+    rows, average = con.sql(f"SELECT count(*), round(avg(score), 3) FROM read_parquet('{out}/*.parquet')").fetchall()[0]
     log("orders_scored", rows=rows, average_score=average, written_to=out)
 
 
