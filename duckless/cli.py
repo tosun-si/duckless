@@ -50,6 +50,14 @@ LocalSsd = Annotated[
 Env = Annotated[list[str] | None, typer.Option("--env", "-e", help="KEY=VALUE passed to the job, repeatable")]
 MaxRun = Annotated[int, typer.Option("--max-run-seconds", help="Hard limit on the job duration")]
 Wait = Annotated[bool, typer.Option("--wait/--no-wait", help="Follow the job until it ends")]
+Name = Annotated[
+    str | None,
+    typer.Option(
+        "--name",
+        help="Job name: the start of its id, and what --machine auto groups runs by "
+        "(default: the file name, or the command)",
+    ),
+]
 On = Annotated[
     Placement,
     typer.Option(
@@ -424,6 +432,7 @@ def run(
     max_run_seconds: MaxRun = 3 * 3600,
     wait: Wait = True,
     on: On = Placement.AUTO,
+    name: Name = None,
     project: Project = None,
     region: Region = None,
 ) -> None:
@@ -435,6 +444,7 @@ def run(
         local_ssd_count=local_ssd,
         env=parse_env(env),
         max_run_seconds=max_run_seconds,
+        name=name,
         placement=on,
     )
     _submit(_scoped(ctx, project, region), request, wait)
@@ -452,6 +462,7 @@ def exec_(
     max_run_seconds: MaxRun = 3 * 3600,
     wait: Wait = True,
     on: On = Placement.AUTO,
+    name: Name = None,
     project: Project = None,
     region: Region = None,
 ) -> None:
@@ -464,6 +475,7 @@ def exec_(
         local_ssd_count=local_ssd,
         env=parse_env(env),
         max_run_seconds=max_run_seconds,
+        name=name,
         placement=on,
     )
     _submit(_scoped(ctx, project, region), request, wait)

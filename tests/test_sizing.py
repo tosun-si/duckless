@@ -172,6 +172,27 @@ class TestEntrypoints:
         assert "auto: n2-highmem-4" in result.output
         assert services.requests[0].machine == "n2-highmem-4"
 
+    @pytest.mark.parametrize("command", [["run", "SOURCE"], ["exec", "--image", "img", "--", "dbt", "build"]])
+    def test_given_a_name_when_submitting_from_the_cli_then_the_request_carries_it(
+        self, monkeypatch: pytest.MonkeyPatch, sql_file: Path, command: list[str]
+    ) -> None:
+        # given
+        services = FakeServices()
+        monkeypatch.setattr(cli, "gcp_services", lambda settings: services)
+        env = {"DUCKLESS_PROJECT": "p", "DUCKLESS_BUCKET": "b", "DUCKLESS_SA": "sa", "DUCKLESS_IMAGE": "img"}
+        args = [str(sql_file) if a == "SOURCE" else a for a in command]
+        args = (
+            [*args[: args.index("--")], "--name", "nightly", *args[args.index("--") :]]
+            if "--" in args
+            else [*args, "--name", "nightly"]
+        )
+
+        # when
+        CliRunner().invoke(cli.app, args, env=env)
+
+        # then
+        assert services.requests[0].name == "nightly"
+
     def test_given_machine_auto_when_running_from_python_then_the_sized_machine_is_submitted(self) -> None:
         # given
         services = FakeServices()
