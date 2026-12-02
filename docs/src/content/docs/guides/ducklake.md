@@ -99,6 +99,26 @@ ADC credentials.
   deployment has. Removing it takes `--no-ducklake` and fails while deletion protection is on:
   only `destroy --force` turns that off.
 
+## Catalog versions
+
+The catalog has a format version, and each DuckDB release reads a given set of them:
+
+| | DuckDB 1.5 (DuckLess ≤ 0.8) | DuckDB 2.0 (DuckLess 0.9) |
+| --- | --- | --- |
+| Catalog 1.0, created before 0.9 | reads and writes | reads and writes, **keeps it 1.0** |
+| Catalog 1.1, created by a 0.9 job | refuses it: `catalog version mismatch` | reads and writes |
+
+So:
+
+- **Upgrading DuckLess changes nothing for an existing lake.** Jobs on 0.9 use the 1.0 catalog
+  as it is, and anything still on DuckDB 1.5 (a laptop, an Airflow worker, a job on the 0.8.1
+  image) keeps reading what they write. Checked end to end on Cloud SQL: reads, writes, time
+  travel and snapshots, back and forth between 1.5.6 and 2.0.1.
+- **A new lake created from 0.9 is 1.1:** every client that opens it needs DuckDB 2.0.
+- **Moving an existing catalog to 1.1 is one way.** The runner never does it. When every reader
+  is on DuckDB 2.0, attach the catalog once with `AUTOMATIC_MIGRATION TRUE` from your own
+  session; after that, DuckDB 1.5 refuses it.
+
 ## Several projects, one catalog
 
 Data platforms often spread pipelines over several projects (one per domain or team). One
