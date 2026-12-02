@@ -38,8 +38,18 @@ class TestBuildJob:
         assert policy.machine_type == "n2-highmem-32"
         assert policy.provisioning_model == batch_v1.AllocationPolicy.ProvisioningModel.SPOT
         assert policy.disks[0].new_disk.size_gb == 1500
-        assert task.volumes[0].mount_path == "/mnt/disks/scratch"
-        assert len(task.runnables) == 2  # scratch permissions, then the runner
+        assert len(task.runnables) == 2  # scratch formatting, then the runner
+        assert list(task.runnables[1].container.volumes) == ["/mnt/disks/scratch:/mnt/disks/scratch"]
+
+    def test_given_local_ssd_when_building_then_duckless_formats_it_without_discard(self) -> None:
+        # when
+        task = build_job(spec(), SETTINGS).task_groups[0].task_spec
+
+        # then the slow Batch volume (mkfs with discard) is not used
+        script = task.runnables[0].script.text
+        assert list(task.volumes) == []
+        assert "mkfs.ext4 -q -F -E nodiscard" in script
+        assert "mountpoint -q /mnt/disks/scratch" in script  # a retry on the same VM skips it
 
     def test_given_job_when_building_then_runner_gets_args_env_and_project(self) -> None:
         # when
@@ -75,6 +85,7 @@ class TestBuildJob:
         assert list(job.allocation_policy.instances[0].policy.disks) == []
         assert list(task.volumes) == []
         assert len(task.runnables) == 1
+        assert list(task.runnables[0].container.volumes) == []
 
 
 class TestContainerInvocation:

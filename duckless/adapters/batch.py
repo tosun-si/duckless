@@ -12,6 +12,27 @@ from duckless.settings import Settings
 
 SCRATCH_PATH = "/mnt/disks/scratch"
 SCRATCH_DEVICE = "scratch"
+# The local SSDs are formatted here, not by a Batch volume: Batch runs `mkfs.ext4 -F`, whose discard
+# pass over a brand-new disk takes 7 to 11 s of every cold start; without it, 0.2 s. Skipped when a
+# retry of the task lands on a VM where the scratch is already mounted.
+PREPARE_SCRATCH = f"""set -eu
+if mountpoint -q {SCRATCH_PATH}; then exit 0; fi
+disks=$(ls /dev/disk/by-id/google-local-nvme-ssd-* /dev/disk/by-id/google-local-ssd-* 2>/dev/null \\
+  | grep -v -- -part || true)
+count=$(echo $disks | wc -w)
+if [ "$count" -eq 0 ]; then echo "duckless: no local SSD found" >&2; exit 1; fi
+if [ "$count" -gt 1 ]; then
+  /sbin/mdadm --create /dev/md/scratch --level=0 --raid-devices="$count" $disks
+  device=/dev/md/scratch
+else
+  device=$disks
+fi
+/sbin/mkfs.ext4 -q -F -E nodiscard,lazy_itable_init=1,lazy_journal_init=1 "$device"
+mkdir -p {SCRATCH_PATH}
+mount -o defaults,nodiscard "$device" {SCRATCH_PATH}
+chmod 1777 {SCRATCH_PATH}
+echo "duckless: scratch on $count local SSD(s)"
+"""
 # Runner exit codes (job failed / bad usage): fail at once, keep retries for infra failures
 # such as a Spot preemption (exit 50001). Batch allows a single lifecycle policy per task.
 RUNNER_EXIT_CODES = (1, 2)
@@ -53,18 +74,18 @@ def container_invocation(spec: JobSpec) -> tuple[str, list[str]]:
 def build_job(spec: JobSpec, settings: Settings) -> batch_v1.Job:
     has_scratch = spec.local_ssd_count > 0
     entrypoint, args = container_invocation(spec)
-    # Local SSD is mounted by Batch on the host as root; open it to the non-root runner user.
-    prepare_scratch = batch_v1.Runnable(
-        script=batch_v1.Runnable.Script(text=f"mkdir -p {SCRATCH_PATH} && chmod 1777 {SCRATCH_PATH}")
-    )
+    prepare_scratch = batch_v1.Runnable(script=batch_v1.Runnable.Script(text=PREPARE_SCRATCH))
     runner = batch_v1.Runnable(
-        # Task volumes are bind-mounted into the container at the same path by default.
-        container=batch_v1.Runnable.Container(image_uri=spec.image, entrypoint=entrypoint, commands=args),
+        container=batch_v1.Runnable.Container(
+            image_uri=spec.image,
+            entrypoint=entrypoint,
+            commands=args,
+            volumes=[f"{SCRATCH_PATH}:{SCRATCH_PATH}"] if has_scratch else [],
+        ),
         environment=batch_v1.Environment(variables={**dict(spec.env), "GOOGLE_CLOUD_PROJECT": settings.project}),
     )
     task = batch_v1.TaskSpec(
         runnables=[prepare_scratch, runner] if has_scratch else [runner],
-        volumes=[batch_v1.Volume(device_name=SCRATCH_DEVICE, mount_path=SCRATCH_PATH)] if has_scratch else [],
         max_run_duration=f"{spec.max_run_seconds}s",
         max_retry_count=MAX_RETRIES,
         lifecycle_policies=[
