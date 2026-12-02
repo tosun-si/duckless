@@ -86,8 +86,10 @@ run twice in the job. Seconds per query, one value per job:
 - **First reads are 2.4 to 7 times faster**, the whole job twice as fast: DuckDB 2.0 reads
   object storage asynchronously, and the `gcs` extension benefits from it. Most jobs read each
   file once, so this is the number that counts.
-- **Reading the same files again in the same job is slower on 2.0.1.** 1.5.6 served the second
-  read from memory (5 GB peak), 2.0.1 did not (1.2 GB peak). Jobs that scan the same files many
-  times should materialize them once (`CREATE TEMP TABLE`) rather than rely on the cache.
+- **Reading the same files again was slower on 2.0.1 in 0.9.0.** DuckDB 2.0 keeps in its file
+  cache only the files a filesystem marks remote, and the `gcs` extension does not mark
+  `gcss://` files so: the second read downloaded everything again. The runner sets
+  `cache_local_files = true` since 0.9.1, and second reads come from memory again (0.03 s
+  instead of 9.6 s on 640 MB read from a laptop).
 - **The cost per run barely moves** (about $0.03): on jobs this short, the minute of VM startup
   costs more than the queries.
