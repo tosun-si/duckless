@@ -97,6 +97,9 @@ def session_sql(settings: RuntimeSettings) -> tuple[str, ...]:
         # Big COPY / aggregations don't need input order; lowers memory pressure.
         "SET preserve_insertion_order = false",
         "SET enable_progress_bar = false",
+        # DuckDB 2.0 caches only the files a filesystem marks remote, and the gcs extension does not:
+        # without this, a job reading the same gcss:// files twice downloads them twice.
+        "SET cache_local_files = true",
     )
 
 
