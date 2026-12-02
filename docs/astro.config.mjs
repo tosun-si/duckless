@@ -53,6 +53,7 @@ export default defineConfig({
 						{ label: 'Configuration', slug: 'reference/configuration' },
 						{ label: 'Requirements', slug: 'reference/requirements' },
 						{ label: 'Architecture', slug: 'reference/architecture' },
+						{ label: 'Upgrading', slug: 'reference/upgrading' },
 					],
 				},
 				{ label: 'Examples', slug: 'examples' },

@@ -4,7 +4,7 @@ description: "TPC-H on 100 GB of Parquet: DuckDB on Google Cloud against BigQuer
 ---
 
 All numbers come from single runs in `europe-west1`, between 30 September and 5 October
-2026, with Parquet files written by DuckDB itself. Treat them as orders of magnitude, not
+2026 (December 2026 for DuckDB 2.0), with Parquet files written by DuckDB itself. Treat them as orders of magnitude, not
 as a lab benchmark. The jobs to reproduce them are in
 [`spike/`](https://github.com/tosun-si/duckless/tree/main/spike).
 
@@ -69,3 +69,25 @@ platforms. See [keeping Python vectorized](/duckless/guides/writing-jobs/#keep-p
 | To local SSD, `PER_THREAD_OUTPUT` (reference) | 1,051 MB/s | |
 
 The limit was the single sequential writer, not GCS. The runner uses gRPC by default.
+
+## DuckDB 2.0 against 1.5
+
+The runner moved to DuckDB 2.0.1 in DuckLess 0.9. `lineitem` at SF30 (6.7 GB of Parquet in 35
+files, 180 million rows) read from `gcss://` on `n2-highmem-16`, two jobs per version, each query
+run twice in the job. Seconds per query, one value per job:
+
+| Query | 1.5.6, first read | 2.0.1, first read | 1.5.6, read again | 2.0.1, read again |
+| --- | --- | --- | --- | --- |
+| Scan, 2 columns | 6.61 / 2.95 | **0.98 / 0.83** | **0.23** | 0.78 / 0.70 |
+| TPC-H Q1, 7 columns | 9.48 / 8.40 | **1.72 / 1.43** | **1.36** | 1.65 / 1.61 |
+| `l_comment`, the widest column | 4.07 / 4.25 | **1.76 / 1.73** | **1.66** | 1.70 / 1.77 |
+| Whole job, in the runner | 24.7 / 20.1 | **11.9 / 11.5** | | |
+
+- **First reads are 2.4 to 7 times faster**, the whole job twice as fast: DuckDB 2.0 reads
+  object storage asynchronously, and the `gcs` extension benefits from it. Most jobs read each
+  file once, so this is the number that counts.
+- **Reading the same files again in the same job is slower on 2.0.1.** 1.5.6 served the second
+  read from memory (5 GB peak), 2.0.1 did not (1.2 GB peak). Jobs that scan the same files many
+  times should materialize them once (`CREATE TEMP TABLE`) rather than rely on the cache.
+- **The cost per run barely moves** (about $0.03): on jobs this short, the minute of VM startup
+  costs more than the queries.
