@@ -119,7 +119,7 @@ class TestStagesInStatus:
 
         # then
         assert lines == [
-            "  stage 1  sql gs://b/01-prepare.sql  succeeded  0.50s",
+            "  stage 1  sql 01-prepare.sql  succeeded  0.50s",
             "         0.50s  SELECT  SELECT 1",
             "  stage 2  mod shop.jobs.score  failed  2.00s",
         ]

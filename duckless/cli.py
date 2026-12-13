@@ -110,7 +110,8 @@ def metrics_lines(metrics: Mapping[str, Any] | None) -> list[str]:
 
 
 def step_lines(metrics: Mapping[str, Any]) -> list[str]:
-    """Statements of a SQL job; for a job of several stages, each stage then its statements."""
+    """Statements of a SQL job; for a job of several stages, each stage (file name, or module) then
+    its statements."""
 
     def statement(step: Mapping[str, Any], indent: str) -> str:
         return f"{indent}{step['seconds']:>9.2f}s  {step['type']:<7} {' '.join(step['sql'].split())[:80]}"
@@ -122,7 +123,7 @@ def step_lines(metrics: Mapping[str, Any]) -> list[str]:
         line
         for stage in metrics["stages"]
         for line in (
-            f"  stage {stage['index']}  {stage['kind']:<3} {stage['source']}  {stage['status']}"
+            f"  stage {stage['index']}  {stage['kind']:<3} {stage['source'].rsplit('/', 1)[-1]}  {stage['status']}"
             f"  {stage['seconds']:.2f}s",
             *(statement(s, "    ") for s in steps if s.get("stage") == stage["index"]),
         )
