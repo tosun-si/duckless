@@ -30,10 +30,15 @@ class Executor(Protocol):
 
 
 class ArtifactStore(Protocol):
-    """Per-job files in the work bucket: the submitted source, the runner's metrics."""
+    """Per-job files in the work bucket: the submitted sources and code, the runner's metrics."""
 
-    def upload_source(self, job_id: str, source: Path) -> str:
-        """Returns the URI the runner reads the source from."""
+    def upload_source(self, job_id: str, source: Path, name: str | None = None) -> str:
+        """Returns the URI the runner reads the source from; `name` defaults to the file's."""
+        ...
+
+    def upload_code(self, job_id: str, directory: Path) -> str:
+        """Ships a local directory (as an archive) for the job's Python path; returns its URI.
+        Raises InvalidJobError when it is not a directory or is too large to be code."""
         ...
 
     def runner_env(self, job_id: str) -> Mapping[str, str]:

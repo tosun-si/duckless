@@ -108,9 +108,21 @@ class TestClient:
         # then
         assert status is STATUS
         request = calls[0]
-        assert request.source == Path("checks.py") and request.machine == "n2-highmem-8" and request.spot
+        assert str(request.source) == "checks.py" and request.machine == "n2-highmem-8" and request.spot
         assert dict(request.env) == {"DAY": "2026-10-20"} and request.placement is Placement.BATCH
         assert request.name == "dq"
+
+    def test_given_several_sources_and_code_when_running_then_stages_of_one_request(self) -> None:
+        # given
+        calls: list[JobRequest] = []
+        client = duckless.Client(services(run_job=lambda request: calls.append(request) or STATUS)[0])
+
+        # when
+        client.run(["prepare.sql", "shop.jobs.score"], code="src")
+
+        # then
+        assert calls[0].source is None and calls[0].sources == ("prepare.sql", "shop.jobs.score")
+        assert calls[0].code == Path("src")
 
     def test_given_an_image_and_command_when_running_then_no_source(self) -> None:
         # given

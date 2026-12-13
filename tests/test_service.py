@@ -29,6 +29,7 @@ def run(executor: FakeExecutor, artifact_store: FakeArtifactStore) -> Callable[[
         default_image=DEFAULT_IMAGE,
         clock=lambda: NOW,
         nonce=lambda: "abcd1234",
+        is_file=lambda path: Path(path).is_file(),
     )
 
 

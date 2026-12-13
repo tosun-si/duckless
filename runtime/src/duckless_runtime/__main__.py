@@ -2,11 +2,17 @@
 
     python -m duckless_runtime sql <gs://…/job.sql | path>
     python -m duckless_runtime py  <gs://…/job.py  | path> [args…]
+    python -m duckless_runtime stages [--code <gs://…/code.zip | path>] <stage>…
+
+A stage is sql:<uri>, py:<uri> or mod:<package.module>; stages run in order, in one DuckDB
+session, and the first failure stops the job. --code is a zip put on the Python path.
 
 Env: DUCKLESS_JOB_ID, DUCKLESS_METRICS_URI (gs://…/metrics.json).
 """
 
 import hashlib
+import importlib
+import io
 import json
 import os
 import resource
@@ -15,7 +21,8 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Iterator, Mapping
+import zipfile
+from collections.abc import Iterator, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict
 from importlib import metadata
@@ -24,12 +31,13 @@ from string import Template
 
 import duckdb
 
-from duckless_runtime import connect, log, runtime_settings
+from duckless_runtime import connect, log, runtime_settings, share_session
 from duckless_runtime.bigquery_write import written_to_bigquery
 
 PREVIEW_ROWS = 20
 GCS_SCHEMES = ("gs://", "gcs://", "gcss://")
 ROW_STATEMENTS = frozenset({duckdb.StatementType.SELECT, duckdb.StatementType.PRAGMA})
+STAGE_KINDS = ("sql", "py", "mod")
 
 
 # ---------- pure ----------
@@ -47,6 +55,28 @@ def to_gb(n_bytes: float) -> float:
 def peak_rss_bytes(ru_maxrss: int, platform: str) -> int:
     """ru_maxrss is bytes on macOS, KiB on Linux."""
     return ru_maxrss if platform == "darwin" else ru_maxrss * 1024
+
+
+def parse_stage(arg: str) -> tuple[str, str]:
+    """`kind:where` -> (kind, where); the URI after the first colon keeps its own."""
+    kind, colon, where = arg.partition(":")
+    if not colon or kind not in STAGE_KINDS or not where:
+        raise ValueError(f"bad stage '{arg}': expected sql:<uri>, py:<uri> or mod:<package.module>")
+    return kind, where
+
+
+def parse_stages_args(args: Sequence[str]) -> tuple[str | None, tuple[tuple[str, str], ...]]:
+    """[--code <uri>] <stage>… -> (code uri, stages)."""
+    code_uri, rest = (args[1], args[2:]) if len(args) >= 2 and args[0] == "--code" else (None, args)
+    if not rest:
+        raise ValueError("no stage to run")
+    return code_uri, tuple(parse_stage(a) for a in rest)
+
+
+def stages_sha256(stages: Sequence[Mapping], code_sha256: str | None) -> str:
+    """One fingerprint for the job: each stage's code (a module by name), and the --code archive."""
+    parts = [f"{s['kind']}:{s.get('source_sha256') or s['source']}" for s in stages]
+    return source_sha256("\n".join([*parts, f"code:{code_sha256 or ''}"]))
 
 
 def dir_size(path: Path) -> int:
@@ -76,7 +106,27 @@ def read_source(con: duckdb.DuckDBPyConnection, uri: str) -> str:
     return Path(uri).read_text()
 
 
-def run_statement(con: duckdb.DuckDBPyConnection, index: int, statement) -> dict:
+def read_bytes(con: duckdb.DuckDBPyConnection, uri: str) -> bytes:
+    if uri.startswith(GCS_SCHEMES):
+        return con.execute("SELECT content FROM read_blob(?)", [uri]).fetchall()[0][0]
+    return Path(uri).read_bytes()
+
+
+def install_code(con: duckdb.DuckDBPyConnection, uri: str) -> str:
+    """Extracts the --code archive and puts it first on the Python path (and PYTHONPATH, for
+    subprocesses); returns its sha256."""
+    archive = read_bytes(con, uri)
+    target = Path(tempfile.mkdtemp(prefix="duckless_code_"))
+    with zipfile.ZipFile(io.BytesIO(archive)) as z:
+        z.extractall(target)
+    sys.path.insert(0, str(target))
+    os.environ["PYTHONPATH"] = os.pathsep.join(p for p in (str(target), os.environ.get("PYTHONPATH")) if p)
+    importlib.invalidate_caches()
+    log("code_installed", source=uri, path=str(target), bytes=len(archive))
+    return hashlib.sha256(archive).hexdigest()
+
+
+def run_statement(con: duckdb.DuckDBPyConnection, index: int, statement, stage: int | None = None) -> dict:
     query = statement.query.strip()
     started = time.perf_counter()
     con.execute(query)
@@ -85,6 +135,7 @@ def run_statement(con: duckdb.DuckDBPyConnection, index: int, statement) -> dict
     )
     con.abort()  # drop the rows past the preview: since DuckDB 2.0 an unread result blocks the next statement
     step = {
+        **({"stage": stage} if stage is not None else {}),
         "index": index,
         "type": statement.type.name,
         "sql": query[:200],
@@ -95,17 +146,80 @@ def run_statement(con: duckdb.DuckDBPyConnection, index: int, statement) -> dict
     return step
 
 
-def run_sql(con: duckdb.DuckDBPyConnection, source: str) -> dict:
+def run_sql(con: duckdb.DuckDBPyConnection, source: str, stage: int | None = None) -> dict:
     statements = con.extract_statements(render(source, os.environ))
-    return {"steps": tuple(run_statement(con, i, s) for i, s in enumerate(statements))}
+    return {"steps": tuple(run_statement(con, i, s, stage) for i, s in enumerate(statements))}
+
+
+def exiting(run) -> None:
+    """sys.exit() in the job's code: 0 or None is a success, anything else a failure with metrics."""
+    try:
+        run()
+    except SystemExit as e:
+        if e.code not in (None, 0):
+            raise RuntimeError(f"exited with {e.code}") from e
 
 
 def run_python(source: str, args: list[str]) -> dict:
     with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False) as f:
         f.write(source)
     sys.argv = [f.name, *args]
-    runpy.run_path(f.name, run_name="__main__")
+    exiting(lambda: runpy.run_path(f.name, run_name="__main__"))
     return {}
+
+
+def run_module(name: str) -> dict:
+    """Like `python -m name`: __name__ == "__main__", a package runs its __main__ module."""
+    sys.argv = [name]
+    exiting(lambda: runpy.run_module(name, run_name="__main__", alter_sys=True))
+    return {}
+
+
+def run_stage(con: duckdb.DuckDBPyConnection, index: int, kind: str, where: str) -> dict:
+    """One stage; its statements (SQL) in "steps", tagged with the stage index."""
+    started = time.perf_counter()
+    facts: dict = {"index": index, "kind": kind, "source": where}
+    log("stage_started", **facts)
+    try:
+        if kind == "mod":
+            outcome = run_module(where)
+        else:
+            source = read_source(con, where)
+            facts["source_sha256"] = source_sha256(source)
+            outcome = run_sql(con, source, index) if kind == "sql" else run_python(source, [])
+        record = {**facts, "status": "succeeded", **outcome}
+    except Exception as e:
+        record = {**facts, "status": "failed", "error": f"{type(e).__name__}: {e}"}
+    record["seconds"] = round(time.perf_counter() - started, 3)
+    log("stage_done", **{k: v for k, v in record.items() if k != "steps"})
+    return record
+
+
+def run_stages(con: duckdb.DuckDBPyConnection, stages: Sequence[tuple[str, str]], code_uri: str | None) -> dict:
+    """Stages in order until the first failure; stages that did not run are not listed."""
+    try:
+        code_sha256 = install_code(con, code_uri) if code_uri else None
+    except Exception as e:
+        error = f"code {code_uri}: {type(e).__name__}: {e}"
+        log("job_failed", severity="ERROR", error=error)
+        return {"status": "failed", "error": error, "stages": (), "steps": ()}
+    done: list[dict] = []
+    for index, (kind, where) in enumerate(stages, 1):
+        done.append(run_stage(con, index, kind, where))
+        if done[-1]["status"] != "succeeded":
+            break
+    failed = next((s for s in done if s["status"] != "succeeded"), None)
+    outcome = {
+        "status": "failed" if failed else "succeeded",
+        "source_sha256": stages_sha256(done, code_sha256),
+        **({"code_sha256": code_sha256} if code_sha256 else {}),
+        "stages": tuple({k: v for k, v in s.items() if k != "steps"} for s in done),
+        "steps": tuple(step for s in done for step in s.get("steps", ())),
+    }
+    if failed:
+        outcome["error"] = f"stage {failed['index']} ({failed['source']}): {failed['error']}"
+        log("job_failed", severity="ERROR", error=outcome["error"])
+    return outcome
 
 
 def source_sha256(source: str) -> str:
@@ -153,24 +267,30 @@ def write_metrics(con: duckdb.DuckDBPyConnection, uri: str | None, metrics: dict
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) < 3 or argv[1] not in ("sql", "py"):
+    if len(argv) < 3 or argv[1] not in ("sql", "py", "stages"):
         print(__doc__)
         return 2
-    mode, uri, args = argv[1], argv[2], argv[3:]
+    mode = argv[1]
+    try:
+        code_uri, stages = parse_stages_args(argv[2:]) if mode == "stages" else (None, ())
+    except ValueError as e:
+        print(f"{e}\n{__doc__}", file=sys.stderr)
+        return 2
 
     settings = runtime_settings()
     started = time.time()
     con = connect()
+    share_session(con)  # the job's connect() calls get cursors on this session
     stop = threading.Event()
     peak_spill = watch_peak_spill(Path(settings.temp_directory), stop)
 
-    outcome = run_job(con, mode, uri, args)
+    outcome = run_stages(con, stages, code_uri) if mode == "stages" else run_job(con, mode, argv[2], argv[3:])
 
     stop.set()
     metrics = {
         "job_id": os.environ.get("DUCKLESS_JOB_ID"),
         "mode": mode,
-        "source": uri,
+        "source": " ".join(where for _, where in stages) if mode == "stages" else argv[2],
         "settings": asdict(settings),
         "started_at": started,
         **outcome,
@@ -181,7 +301,7 @@ def main(argv: list[str]) -> int:
         "versions": versions(con),
         "bigquery_writes": written_to_bigquery(),
     }
-    log("job_done", **{k: v for k, v in metrics.items() if k != "steps"})
+    log("job_done", **{k: v for k, v in metrics.items() if k not in ("steps", "stages")})
     write_metrics(con, os.environ.get("DUCKLESS_METRICS_URI"), metrics)
     return 0 if outcome["status"] == "succeeded" else 1
 

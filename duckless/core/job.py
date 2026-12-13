@@ -1,7 +1,8 @@
 """A DuckLess job: what is asked, what is submitted, where it stands."""
 
+import keyword
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
@@ -16,13 +17,42 @@ if TYPE_CHECKING:  # duckless.core.cost prices a JobStatus
     from duckless.core.cost import CostEstimate
 
 MAX_JOB_ID_LENGTH = 63
-SOURCE_KINDS = {".sql": "sql", ".py": "py"}
 
 
 class JobKind(StrEnum):
     SQL = "sql"  # a .sql file run by the default runner
     PYTHON = "py"  # a .py file run by the default runner, duckless_runtime.connect() available
+    STAGES = "stages"  # several sources, or a Python module, run one after the other in one DuckDB session
     COMMAND = "command"  # any image + command (dbt build, …)
+
+
+class StageKind(StrEnum):
+    SQL = "sql"
+    PYTHON = "py"
+    MODULE = "mod"  # a Python module, run like `python -m package.module`
+
+
+FILE_STAGES = {".sql": StageKind.SQL, ".py": StageKind.PYTHON}
+
+
+@dataclass(frozen=True, slots=True)
+class Stage:
+    """One source of a job: a local .sql / .py file, or the dotted name of a Python module."""
+
+    kind: StageKind
+    ref: str
+
+    @property
+    def is_file(self) -> bool:
+        return self.kind is not StageKind.MODULE
+
+    @property
+    def name(self) -> str:
+        return Path(self.ref).stem if self.is_file else self.ref.rsplit(".", 1)[-1]
+
+    def runner_arg(self, uri: str | None = None) -> str:
+        """`kind:where`, where = the uploaded file's URI or the module name."""
+        return f"{self.kind.value}:{uri or self.ref}"
 
 
 class JobState(StrEnum):
@@ -41,10 +71,14 @@ class JobState(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class JobRequest:
-    """What the user asks: a local .sql / .py file for the default runner, or an image + command."""
+    """What the user asks: sources for the default runner (`source`, or several in `sources`), or an
+    image + command. A source is a .sql / .py file or a Python module name; `code` is a local
+    directory put on the job's Python path, like PYTHONPATH."""
 
     machine: str
-    source: Path | None = None
+    source: Path | str | None = None
+    sources: tuple[Path | str, ...] = ()
+    code: Path | None = None
     image: str | None = None
     command: tuple[str, ...] = ()
     spot: bool = False
@@ -70,13 +104,17 @@ class JobSpec:
     command: tuple[str, ...] = ()
     env: tuple[tuple[str, str], ...] = ()
     executor: ExecutorKind = ExecutorKind.BATCH
+    stages: tuple[str, ...] = ()  # runner args of a STAGES job, `kind:where`
+    code_uri: str | None = None
 
     def __post_init__(self) -> None:
         if not job_id_is_valid(self.job_id):
             raise InvalidJobError(f"invalid job id '{self.job_id}'")
         if self.kind is JobKind.COMMAND and not self.command:
             raise InvalidJobError("a command job needs a command")
-        if self.kind is not JobKind.COMMAND and not self.source_uri:
+        if self.kind is JobKind.STAGES and not self.stages:
+            raise InvalidJobError("a stages job needs at least one stage")
+        if self.kind in (JobKind.SQL, JobKind.PYTHON) and not self.source_uri:
             raise InvalidJobError(f"a {self.kind} job needs a source file")
         if self.max_run_seconds <= 0:
             raise InvalidJobError("max_run_seconds must be positive")
@@ -88,8 +126,13 @@ class JobSpec:
 
     @property
     def runner_args(self) -> tuple[str, ...]:
-        """Container args: the runner's `sql|py <uri>` or the user's own command."""
-        return self.command if self.kind is JobKind.COMMAND else (self.kind.value, self.source_uri or "")
+        """Container args: the runner's `sql|py <uri>`, `stages [--code <uri>] <kind:where>…`, or the
+        user's own command. One file keeps the `sql|py` form, which runner images before 0.10 read."""
+        if self.kind is JobKind.COMMAND:
+            return self.command
+        if self.kind is JobKind.STAGES:
+            return ("stages", *(("--code", self.code_uri) if self.code_uri else ()), *self.stages)
+        return (self.kind.value, self.source_uri or "")
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,21 +212,64 @@ def runs_of(head: str, job_ids: Iterable[str]) -> tuple[str, ...]:
     return tuple(sorted(runs, key=lambda i: i[len(head) :], reverse=True))
 
 
-def job_kind(request: JobRequest) -> JobKind:
-    if request.command and request.source:
-        raise InvalidJobError("give either a source file or a command, not both")
+def is_module_name(text: str) -> bool:
+    return all(part.isidentifier() and not keyword.iskeyword(part) for part in text.split("."))
+
+
+def parse_stage(source: Path | str, is_file: Callable[[str], bool]) -> Stage:
+    """A .sql / .py path is a file (it must exist); a dotted name that is not a file is a module."""
+    text = str(source)
+    kind = FILE_STAGES.get(Path(text).suffix.lower())
+    if kind is not None:
+        if not is_file(text):
+            raise InvalidJobError(f"{text}: no such file")
+        return Stage(kind, text)
+    if is_file(text) or not is_module_name(text):
+        raise InvalidJobError(
+            f"unsupported source '{text}': expected a .sql or .py file, or a Python module (package.module)"
+        )
+    return Stage(StageKind.MODULE, text)
+
+
+def request_sources(request: JobRequest) -> tuple[Path | str, ...]:
+    if request.source is not None and request.sources:
+        raise InvalidJobError("give `source` or `sources`, not both")
+    return (request.source,) if request.source is not None else tuple(request.sources)
+
+
+def job_stages(request: JobRequest, is_file: Callable[[str], bool]) -> tuple[Stage, ...]:
+    return tuple(parse_stage(source, is_file) for source in request_sources(request))
+
+
+def job_kind(request: JobRequest, stages: tuple[Stage, ...]) -> JobKind:
+    if request.command and stages:
+        raise InvalidJobError("give either sources or a command, not both")
     if request.command:
+        if request.code:
+            raise InvalidJobError("--code goes with sources; a command job brings its code in its image")
         return JobKind.COMMAND
-    if request.source is None:
-        raise InvalidJobError("nothing to run: give a .sql / .py file or a command")
-    kind = SOURCE_KINDS.get(request.source.suffix.lower())
-    if kind is None:
-        raise InvalidJobError(f"unsupported source '{request.source.name}' (expected .sql or .py)")
-    return JobKind(kind)
+    if not stages:
+        raise InvalidJobError("nothing to run: give .sql / .py files, a Python module or a command")
+    if any(not s.is_file for s in stages) and not (request.code or request.image):
+        modules = ", ".join(s.ref for s in stages if not s.is_file)
+        raise InvalidJobError(
+            f"{modules}: not a .sql / .py file, so a Python module; ship its code with --code <directory> "
+            "(like PYTHONPATH) or run it from --image <an image with the project installed>"
+        )
+    if len(stages) == 1 and stages[0].is_file and not request.code:
+        return JobKind(stages[0].kind.value)  # the form runner images before 0.10 read
+    return JobKind.STAGES
 
 
 def job_name(request: JobRequest) -> str:
-    return request.name or (request.source.stem if request.source else request.command[0].rsplit("/", 1)[-1])
+    """The name given, else the first source's (file stem, last part of a module), else the command's."""
+    if request.name:
+        return request.name
+    sources = (request.source,) if request.source is not None else request.sources
+    if sources:
+        text = str(sources[0])
+        return Path(text).stem if Path(text).suffix.lower() in FILE_STAGES else text.rsplit(".", 1)[-1]
+    return request.command[0].rsplit("/", 1)[-1] if request.command else "job"
 
 
 def merged_env(user_env: Mapping[str, str], runner_env: Mapping[str, str]) -> tuple[tuple[str, str], ...]:
@@ -191,9 +277,12 @@ def merged_env(user_env: Mapping[str, str], runner_env: Mapping[str, str]) -> tu
     return tuple(sorted({**user_env, **runner_env}.items()))
 
 
-def plan_job(request: JobRequest, *, default_image: str, now: datetime, nonce: str) -> JobSpec:
-    """Validated spec, before the source is uploaded (its URI is a placeholder until then)."""
-    kind = job_kind(request)
+def plan_job(
+    request: JobRequest, *, default_image: str, now: datetime, nonce: str, is_file: Callable[[str], bool]
+) -> JobSpec:
+    """Validated spec, before the sources are uploaded (their URIs are placeholders until then)."""
+    stages = job_stages(request, is_file)
+    kind = job_kind(request, stages)
     executor = choose_executor(
         request.placement, MachineType.parse(request.machine), request.spot, request.local_ssd_count
     )
@@ -209,7 +298,9 @@ def plan_job(request: JobRequest, *, default_image: str, now: datetime, nonce: s
         spot=request.spot,
         local_ssd_count=local_ssd_count,
         max_run_seconds=request.max_run_seconds,
-        source_uri="pending-upload" if kind is not JobKind.COMMAND else None,
+        source_uri="pending-upload" if kind in (JobKind.SQL, JobKind.PYTHON) else None,
         command=request.command,
         executor=executor,
+        stages=tuple(stage.runner_arg() for stage in stages) if kind is JobKind.STAGES else (),
+        code_uri="pending-upload" if request.code else None,
     )

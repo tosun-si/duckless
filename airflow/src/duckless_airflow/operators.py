@@ -18,11 +18,25 @@ from duckless_airflow.triggers import DuckLessJobTrigger
 SETTLE_TIMEOUT_SECONDS = 120
 
 
+FILE_SUFFIXES = (".sql", ".py")
+
+
+def resolve_path(path: str | None, dag_file: str | None) -> str | None:
+    """A relative path is relative to the DAG file's folder (gs:// and absolute paths stay as they are)."""
+    if path is None or path.startswith("gs://") or Path(path).is_absolute() or not dag_file:
+        return path
+    return str(Path(dag_file).parent / path)
+
+
 def resolve_source(source: str | None, dag_file: str | None) -> str | None:
-    """A relative source is relative to the DAG file's folder (gs:// and absolute paths stay as they are)."""
-    if source is None or source.startswith("gs://") or Path(source).is_absolute() or not dag_file:
-        return source
-    return str(Path(dag_file).parent / source)
+    """A .sql / .py file is found from the DAG folder; a Python module name stays as it is."""
+    return resolve_path(source, dag_file) if source is not None and source.endswith(FILE_SUFFIXES) else source
+
+
+def resolve_sources(source: str | Sequence[str] | None, dag_file: str | None) -> str | list[str] | None:
+    if source is None or isinstance(source, str):
+        return resolve_source(source, dag_file)
+    return [resolve_source(s, dag_file) for s in source]
 
 
 def job_summary(report: duckless.JobReport) -> dict[str, Any]:
@@ -42,7 +56,11 @@ def job_summary(report: duckless.JobReport) -> dict[str, Any]:
 
 
 class DuckLessRunOperator(BaseOperator):
-    """Runs a DuckLess job: a `.sql` or `.py` file for the runner, or an image and a command.
+    """Runs a DuckLess job: sources for the runner, or an image and a command.
+
+    `source` is a `.sql` / `.py` file or a Python module (`my_project.jobs.score`), or a list of
+    them run in order in one DuckDB session. Files and `code` (a directory put on the job's
+    Python path) are relative to the DAG folder.
 
     Deferred by default: once the job is submitted, the task waits in the triggerer and frees its
     worker slot. The task fails when the job fails, with the runner's error. `duckless_settings`
@@ -50,13 +68,14 @@ class DuckLessRunOperator(BaseOperator):
     service_account, image).
     """
 
-    template_fields: Sequence[str] = ("source", "env", "machine", "image", "command", "name")
+    template_fields: Sequence[str] = ("source", "code", "env", "machine", "image", "command", "name")
     ui_color = "#2f7bff"
 
     def __init__(
         self,
         *,
-        source: str | None = None,
+        source: str | Sequence[str] | None = None,
+        code: str | None = None,
         machine: str = "n2-highmem-16",
         spot: bool = False,
         local_ssd_count: int | None = None,
@@ -72,7 +91,8 @@ class DuckLessRunOperator(BaseOperator):
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
-        self.source = source
+        self.source = source if source is None or isinstance(source, str) else list(source)
+        self.code = code
         self.machine = machine
         self.spot = spot
         self.local_ssd_count = local_ssd_count
@@ -94,8 +114,10 @@ class DuckLessRunOperator(BaseOperator):
         client = self._client()
         # Airflow 3 raises on `self.dag` for a task outside a DAG (tests, a bare operator).
         dag_file = self.dag.fileloc if self.has_dag() else None
+        code = resolve_path(self.code, dag_file)
         status = client.run(
-            resolve_source(self.source, dag_file),
+            resolve_sources(self.source, dag_file),
+            **({"code": code} if code else {}),  # duckless < 0.10 has no `code`
             machine=self.machine,
             spot=self.spot,
             local_ssd_count=self.local_ssd_count,

@@ -98,3 +98,28 @@ class TestRunFactsInStatus:
 
         # then
         assert len(lines) == 1
+
+
+class TestStagesInStatus:
+    def test_given_metrics_of_stages_when_rendering_then_each_stage_with_its_statements(self) -> None:
+        # given
+        from duckless.cli import step_lines
+
+        step = {"seconds": 0.5, "type": "SELECT", "sql": "SELECT 1"}
+        metrics = {
+            "stages": [
+                {"index": 1, "kind": "sql", "source": "gs://b/01-prepare.sql", "status": "succeeded", "seconds": 0.5},
+                {"index": 2, "kind": "mod", "source": "shop.jobs.score", "status": "failed", "seconds": 2.0},
+            ],
+            "steps": [{**step, "stage": 1}],
+        }
+
+        # when
+        lines = step_lines(metrics)
+
+        # then
+        assert lines == [
+            "  stage 1  sql gs://b/01-prepare.sql  succeeded  0.50s",
+            "         0.50s  SELECT  SELECT 1",
+            "  stage 2  mod shop.jobs.score  failed  2.00s",
+        ]
