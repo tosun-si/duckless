@@ -34,7 +34,7 @@ caller's credentials (Application Default Credentials), which need the
 
 | Method | Returns | |
 | --- | --- | --- |
-| `run(source, *, machine, spot, local_ssd_count, env, on, name, max_run_seconds)` | `JobStatus` | submits a `.sql` or `.py` file and returns at once; `on` is `auto`, `batch` or `cloudrun`; `machine="auto"` sizes it from its previous runs |
+| `run(source, *, code, machine, spot, local_ssd_count, env, on, image, name, max_run_seconds)` | `JobStatus` | submits a `.sql` / `.py` file or a Python module, or a list of them run as [stages](/duckless/guides/writing-jobs/#several-stages), and returns at once; `code` is a directory put on the job's Python path; `on` is `auto`, `batch` or `cloudrun`; `machine="auto"` sizes it from its previous runs |
 | `run(image=…, command=[…], …)` | `JobStatus` | runs any image with a command, like `duckless exec` |
 | `status(job_id)` | `JobReport` | state, timeline, and the runner's metrics once the job is over |
 | `wait(job_id, *, poll_seconds, timeout_seconds, check)` | `JobReport` | blocks until the job ends |

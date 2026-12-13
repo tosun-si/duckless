@@ -11,6 +11,7 @@ the job files and a README with the commands.
 | [`03-raw-validation`](03-raw-validation/) | Validate a raw CSV against YAML rules: Pydantic checks the rules, DuckDB checks 100 million lines in about a minute, errors reported to GCS |
 | [`04-soda-contracts`](04-soda-contracts/) | The same checks as 03 written as a Soda v4 data contract, verified by Soda through DuckDB on a DuckLess machine |
 | [`05-bigquery-to-python`](05-bigquery-to-python/) | Read a BigQuery table (SQL and Python), score it with a vectorized NumPy function, write it to GCS |
+| [`06-python-project`](06-python-project/) | A Python package (rules, jobs, unit tests) run in three stages on one VM: SQL, a module of the package, SQL |
 
 They need an installation (`duckless init`, see the
 [quickstart](https://tosun-si.github.io/duckless/start/quickstart/)); example 02 needs one with
