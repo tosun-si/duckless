@@ -106,10 +106,27 @@ def metrics_lines(metrics: Mapping[str, Any] | None) -> list[str]:
         f"  bigquery {w['mode']} {w['table']}  {w['rows']} rows  billed {w['bytes_billed'] / 1024**2:.0f} MB"
         for w in metrics.get("bigquery_writes") or ()
     ]
-    steps = [
-        f"  {s['seconds']:>9.2f}s  {s['type']:<7} {' '.join(s['sql'].split())[:80]}" for s in metrics.get("steps", ())
+    return [summary, *error, *ran, *writes, *step_lines(metrics)]
+
+
+def step_lines(metrics: Mapping[str, Any]) -> list[str]:
+    """Statements of a SQL job; for a job of several stages, each stage then its statements."""
+
+    def statement(step: Mapping[str, Any], indent: str) -> str:
+        return f"{indent}{step['seconds']:>9.2f}s  {step['type']:<7} {' '.join(step['sql'].split())[:80]}"
+
+    steps = metrics.get("steps", ())
+    if not metrics.get("stages"):
+        return [statement(s, "  ") for s in steps]
+    return [
+        line
+        for stage in metrics["stages"]
+        for line in (
+            f"  stage {stage['index']}  {stage['kind']:<3} {stage['source']}  {stage['status']}"
+            f"  {stage['seconds']:.2f}s",
+            *(statement(s, "    ") for s in steps if s.get("stage") == stage["index"]),
+        )
     ]
-    return [summary, *error, *ran, *writes, *steps]
 
 
 def job_list_lines(reports: Iterable[JobReport]) -> list[str]:
@@ -424,7 +441,26 @@ def destroy(
 @app.command()
 def run(
     ctx: typer.Context,
-    source: Annotated[Path, typer.Argument(exists=True, dir_okay=False, help="job.sql or job.py")],
+    sources: Annotated[
+        list[str],
+        typer.Argument(
+            help="job.sql, job.py or a Python module (package.module); several run one after the other "
+            "in the same DuckDB session",
+            show_default=False,
+        ),
+    ],
+    code: Annotated[
+        Path | None,
+        typer.Option(
+            "--code",
+            exists=True,
+            file_okay=False,
+            help="Local directory put on the job's Python path, like PYTHONPATH: where your modules are",
+        ),
+    ] = None,
+    image: Annotated[
+        str | None, typer.Option(help="Runner image to use, e.g. one built FROM it with your project installed")
+    ] = None,
     machine: Machine = "n2-highmem-16",
     spot: Spot = False,
     local_ssd: LocalSsd = None,
@@ -436,10 +472,16 @@ def run(
     project: Project = None,
     region: Region = None,
 ) -> None:
-    """Run a .sql or .py file on the default runner (DuckDB + GCS via ADC)."""
+    """Run .sql / .py files and Python modules on the runner (DuckDB + GCS via ADC).
+
+    `duckless run prepare.sql my_project.jobs.score publish.sql --code src` runs the three in order,
+    in one DuckDB session: tables created by a stage are there for the next ones (TEMP tables
+    excepted); the first failure stops the job."""
     request = JobRequest(
         machine=machine,
-        source=source,
+        sources=tuple(sources),
+        code=code,
+        image=image,
         spot=spot,
         local_ssd_count=local_ssd,
         env=parse_env(env),

@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from duckless.core.errors import JobNotFoundError
+from duckless.core.errors import InvalidJobError, JobNotFoundError
 from duckless.core.job import JobSpec, JobState, JobStatus, LogLine
 from duckless.core.quota import Quota
 
@@ -51,12 +51,21 @@ class FakeExecutor:
 class FakeArtifactStore:
     def __init__(self) -> None:
         self.uploads: dict[str, Path] = {}
+        self.stage_uploads: list[tuple[str, Path, str]] = []
+        self.code: dict[str, Path] = {}
         self.metrics: dict[str, Mapping[str, Any]] = {}
         self.reads: list[str] = []
 
-    def upload_source(self, job_id: str, source: Path) -> str:
+    def upload_source(self, job_id: str, source: Path, name: str | None = None) -> str:
         self.uploads[job_id] = source
-        return f"gs://work/runs/{job_id}/{source.name}"
+        self.stage_uploads.append((job_id, source, name or source.name))
+        return f"gs://work/runs/{job_id}/{name or source.name}"
+
+    def upload_code(self, job_id: str, directory: Path) -> str:
+        if not directory.is_dir():
+            raise InvalidJobError(f"--code {directory}: not a directory")
+        self.code[job_id] = directory
+        return f"gs://work/runs/{job_id}/code.zip"
 
     def runner_env(self, job_id: str) -> Mapping[str, str]:
         return {"DUCKLESS_JOB_ID": job_id, "DUCKLESS_BUCKET": "work"}

@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 import duckless_airflow
 import pytest
 from airflow.exceptions import AirflowException, TaskDeferred
-from duckless_airflow.operators import DuckLessRunOperator, job_summary, resolve_source
+from duckless_airflow.operators import DuckLessRunOperator, job_summary, resolve_source, resolve_sources
 from duckless_airflow.triggers import DuckLessJobTrigger
 
 import duckless
@@ -64,11 +64,19 @@ class TestHelpers:
             ("/opt/jobs/checks.py", "/home/airflow/gcs/dags/dq.py", "/opt/jobs/checks.py"),
             ("gs://b/jobs/checks.sql", "/home/airflow/gcs/dags/dq.py", "gs://b/jobs/checks.sql"),
             (None, "/dags/dq.py", None),
+            ("shop.jobs.score", "/dags/dq.py", "shop.jobs.score"),
         ],
     )
     def test_given_a_source_when_resolving_then_relative_to_the_dag_folder(self, source, dag_file, expected) -> None:
         # when / then
         assert resolve_source(source, dag_file) == expected
+
+    def test_given_stages_when_resolving_then_files_from_the_dag_folder_and_modules_by_name(self) -> None:
+        # when / then
+        assert resolve_sources(["jobs/prepare.sql", "shop.jobs.score"], "/dags/dq.py") == [
+            "/dags/jobs/prepare.sql",
+            "shop.jobs.score",
+        ]
 
     def test_given_a_report_when_summarizing_then_small_and_json_safe(self) -> None:
         # when
@@ -155,6 +163,19 @@ class TestOperator:
         assert client.runs[0]["source"] == "/jobs/checks.py" and client.runs[0]["env"] == {"DAY": "1"}
         assert client.runs[0]["name"] == "checks"
         assert deferred.value.trigger.job_id == "dl-checks-1" and deferred.value.method_name == "execute_complete"
+
+    def test_given_stages_and_code_when_executing_then_both_passed_to_the_client(self, client) -> None:
+        # given
+        task = DuckLessRunOperator(
+            task_id="daily", source=["/jobs/prepare.sql", "shop.jobs.score"], code="/repo/src", deferrable=False
+        )
+
+        # when
+        task.execute(context={})
+
+        # then
+        assert client.runs[0]["source"] == ["/jobs/prepare.sql", "shop.jobs.score"]
+        assert client.runs[0]["code"] == "/repo/src"
 
     def test_given_a_succeeded_event_when_completing_then_the_summary_goes_to_xcom(self, client) -> None:
         # given

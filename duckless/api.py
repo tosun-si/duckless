@@ -4,6 +4,7 @@
 
     client = duckless.Client.from_env()       # the DUCKLESS_* settings, as the CLI reads them
     job = client.run("checks.py", machine="n2-highmem-8", spot=True, env={"DAY": "2026-10-20"})
+    job = client.run(["prepare.sql", "my_project.jobs.score"], code="src")   # stages, a module
     report = client.wait(job.job_id, check=True)
     print(report.status.state, report.metrics["seconds"])
 
@@ -12,7 +13,7 @@ The same services as the CLI, without the terminal: nothing is printed, results 
 
 import os
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
@@ -84,8 +85,9 @@ class Client:
 
     def run(
         self,
-        source: str | Path | None = None,
+        source: str | Path | Sequence[str | Path] | None = None,
         *,
+        code: str | Path | None = None,
         machine: str = "n2-highmem-16",
         spot: bool = False,
         local_ssd_count: int | None = None,
@@ -96,11 +98,18 @@ class Client:
         max_run_seconds: int = 3 * 3600,
         name: str | None = None,
     ) -> JobStatus:
-        """Submits a job and returns at once: a .sql or .py file for the runner, or an image and a command.
+        """Submits a job and returns at once: sources for the runner, or an image and a command.
+
+        A source is a .sql / .py file or a Python module name (`my_project.jobs.score`); a list of
+        them runs in order in one DuckDB session. `code` is a local directory put on the job's
+        Python path (like PYTHONPATH); `image` a runner image with your project installed.
         `machine="auto"` sizes it from the memory its previous runs used (same name)."""
+        single = source is None or isinstance(source, str | Path)
         request = JobRequest(
             machine=machine,
-            source=Path(source) if source is not None else None,
+            source=source if single else None,
+            sources=() if single else tuple(source),
+            code=Path(code) if code is not None else None,
             image=image,
             command=tuple(command),
             spot=spot,

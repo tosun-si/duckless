@@ -33,12 +33,16 @@ from duckless.core.infra import (
     staging_bucket,
 )
 from duckless.core.job import (
+    JobKind,
     JobReport,
     JobRequest,
+    JobSpec,
     JobStatus,
     LogLine,
+    Stage,
     job_id_head,
     job_name,
+    job_stages,
     merged_env,
     plan_job,
     runs_of,
@@ -62,13 +66,35 @@ def run_job(
     clock: Callable[[], datetime],
     nonce: Callable[[], str],
     platform_env: Mapping[str, str] | None = None,
+    is_file: Callable[[str], bool],
 ) -> JobStatus:
     # Everything that can be rejected is rejected before the upload.
-    draft = plan_job(request, default_image=default_image, now=clock(), nonce=nonce())
-    source_uri = artifact_store.upload_source(draft.job_id, request.source) if request.source else None
+    draft = plan_job(request, default_image=default_image, now=clock(), nonce=nonce(), is_file=is_file)
+    uploaded = _upload(draft, request, job_stages(request, is_file), artifact_store)
     run_facts = {"DUCKLESS_IMAGE_REF": draft.image}  # recorded in the job's metrics
     env = merged_env(request.env, {**(platform_env or {}), **run_facts, **artifact_store.runner_env(draft.job_id)})
-    return executor.submit(replace(draft, source_uri=source_uri, env=env))
+    return executor.submit(replace(uploaded, env=env))
+
+
+def _upload(draft: JobSpec, request: JobRequest, stages: tuple[Stage, ...], store: ArtifactStore) -> JobSpec:
+    """The spec with the URIs of its uploaded code and source files (modules travel by name)."""
+    if draft.kind is JobKind.COMMAND:
+        return draft
+    code_uri = store.upload_code(draft.job_id, request.code) if request.code else None  # first: may be refused
+    if draft.kind is not JobKind.STAGES:
+        return replace(draft, source_uri=store.upload_source(draft.job_id, Path(stages[0].ref)))
+    return replace(
+        draft,
+        code_uri=code_uri,
+        stages=tuple(
+            stage.runner_arg(
+                store.upload_source(draft.job_id, Path(stage.ref), f"stages/{i:02d}-{Path(stage.ref).name}")
+                if stage.is_file
+                else None
+            )
+            for i, stage in enumerate(stages, 1)
+        ),
+    )
 
 
 def size_job(request: JobRequest, *, artifact_store: ArtifactStore) -> Sizing:

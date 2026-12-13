@@ -91,6 +91,7 @@ def gcp_services(settings: Settings) -> Services:
             clock=lambda: datetime.now(UTC),
             nonce=lambda: uuid.uuid4().hex,
             platform_env={**lake_env(settings.lake), "DUCKLESS_CLI_VERSION": cli_version()},
+            is_file=lambda path: Path(path).is_file(),
         ),
         size_job=lambda request: service.size_job(request, artifact_store=artifact_store()),
         get_job=lambda job_id: service.get_job(

@@ -1,18 +1,37 @@
-"""Work bucket layout: gs://<bucket>/runs/<job_id>/{<source>, metrics.json}."""
+"""Work bucket layout: gs://<bucket>/runs/<job_id>/{<source>, stages/<nn>-<source>, code.zip, metrics.json}."""
 
+import io
 import json
+import zipfile
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 from google.cloud import storage
 
+from duckless.core.code import check_code_size, is_shipped
+from duckless.core.errors import InvalidJobError
+
 RUNS_PREFIX = "runs"
 METRICS_FILE = "metrics.json"
+CODE_FILE = "code.zip"
 
 
 def run_object(job_id: str, name: str) -> str:
     return f"{RUNS_PREFIX}/{job_id}/{name}"
+
+
+def zip_code(directory: Path) -> bytes:
+    """The directory's files at their relative paths, without caches, virtualenvs and .env files."""
+    if not directory.is_dir():
+        raise InvalidJobError(f"--code {directory}: not a directory")
+    files = sorted(p for p in directory.rglob("*") if p.is_file() and is_shipped(p.relative_to(directory)))
+    check_code_size(sum(p.stat().st_size for p in files), str(directory))
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path in files:
+            archive.write(path, path.relative_to(directory).as_posix())
+    return buffer.getvalue()
 
 
 def parse_metrics(raw: str) -> Mapping[str, Any] | None:
@@ -25,9 +44,14 @@ class GcsArtifactStore:
     def __init__(self, client: storage.Client, bucket: str) -> None:
         self._bucket = client.bucket(bucket)
 
-    def upload_source(self, job_id: str, source: Path) -> str:
-        blob = self._bucket.blob(run_object(job_id, source.name))
+    def upload_source(self, job_id: str, source: Path, name: str | None = None) -> str:
+        blob = self._bucket.blob(run_object(job_id, name or source.name))
         blob.upload_from_filename(str(source))
+        return f"gs://{self._bucket.name}/{blob.name}"
+
+    def upload_code(self, job_id: str, directory: Path) -> str:
+        blob = self._bucket.blob(run_object(job_id, CODE_FILE))
+        blob.upload_from_string(zip_code(directory), content_type="application/zip")
         return f"gs://{self._bucket.name}/{blob.name}"
 
     def runner_env(self, job_id: str) -> Mapping[str, str]:

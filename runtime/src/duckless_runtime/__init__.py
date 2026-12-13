@@ -122,7 +122,22 @@ def raise_open_files_limit() -> int:
         return soft
 
 
+# The runner's connection, once it runs a job: what connect() hands out to the job's Python code.
+_session: duckdb.DuckDBPyConnection | None = None
+
+
+def share_session(con: duckdb.DuckDBPyConnection | None) -> None:
+    """Called by the runner: connect() then returns a cursor on `con` instead of a new database."""
+    global _session
+    _session = con
+
+
 def connect(database: str = ":memory:") -> duckdb.DuckDBPyConnection:
+    """A DuckDB connection set up for the machine. Inside a job, a cursor on the job's session: it sees
+    the tables, extensions, secrets and attached catalogs of the stages before (not their TEMP
+    tables), and closing it leaves the session open."""
+    if _session is not None and database == ":memory:":
+        return _session.cursor()
     open_files = raise_open_files_limit()
     settings = runtime_settings()
     Path(settings.temp_directory).mkdir(parents=True, exist_ok=True)

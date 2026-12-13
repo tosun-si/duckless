@@ -62,6 +62,7 @@ class TestListJobs:
                 default_image="img",
                 clock=lambda: NOW,
                 nonce=lambda: "abcd",
+                is_file=lambda path: Path(path).is_file(),
             ).job_id
 
         ended, running = submit("ended"), submit("running")

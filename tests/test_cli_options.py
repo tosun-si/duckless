@@ -82,3 +82,31 @@ class TestProjectAndRegionOptions:
 
         # then
         assert settings_projects == ["p2"]
+
+
+class TestRunSources:
+    def test_given_files_a_module_and_code_when_running_then_one_request_with_the_stages_in_order(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path
+    ) -> None:
+        # given
+        requests = []
+
+        class Services:
+            def run_job(self, request):
+                requests.append(request)
+                raise SystemExit(0)
+
+        monkeypatch.setattr(cli, "gcp_services", lambda settings: Services())
+        (tmp_path / "src").mkdir()
+
+        # when
+        result = CliRunner().invoke(
+            cli.app,
+            ["run", "prepare.sql", "shop.jobs.score", "--code", str(tmp_path / "src"), "--image", "acme/jobs:1"],
+            env={**ENV, "DUCKLESS_PROJECT": "p"},
+        )
+
+        # then
+        assert result.exit_code == 0, result.output
+        assert requests[0].sources == ("prepare.sql", "shop.jobs.score")
+        assert requests[0].code == tmp_path / "src" and requests[0].image == "acme/jobs:1"
