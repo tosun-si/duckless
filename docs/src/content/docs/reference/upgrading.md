@@ -1,11 +1,29 @@
 ---
 title: Upgrading
-description: "What changes for your jobs between DuckLess versions: DuckDB 2.0 in 0.9, the Python client changes, DuckLake catalog versions, and how to stay on DuckDB 1.5."
+description: "What changes for your jobs between DuckLess versions: stages and Python modules in 0.10, DuckDB 2.0 in 0.9, the Python client changes, DuckLake catalog versions, and how to stay on DuckDB 1.5."
 ---
 
 DuckLess follows semantic versioning; until 1.0, a minor version (0.8 → 0.9) can break jobs.
 Each break is listed here with what to change. The upgrade itself is the same every time:
 [Infrastructure → Upgrading](/duckless/guides/infrastructure/#upgrading).
+
+## 0.10: Python modules and stages
+
+Nothing to change in existing jobs. What is new:
+[Python projects and several stages](/duckless/guides/writing-jobs/#python-projects-and-several-stages):
+`duckless run` takes modules of a Python project (`--code` or `--image`) and several sources run
+in one DuckDB session.
+
+- **Stages, modules and `--code` need a 0.10 runner image.** A 0.10 CLI still runs a single
+  `.sql` / `.py` file on an older image (the [0.8.1 image](#stay-on-duckdb-15) included); a job of
+  several stages fails there at once, with the runner's usage message.
+- **`sys.exit()` in a Python job** now ends it with its code: `sys.exit(0)` is a success with its
+  metrics. Before, any `sys.exit()` ended the runner before it wrote the metrics.
+- **`duckless_runtime.connect()` inside a job** returns a cursor on the job's DuckDB session
+  instead of a new in-memory database: same settings, extensions and attached DuckLake catalog,
+  without attaching it again. Closing it leaves the session open. `connect("file.duckdb")` still
+  opens that file.
+- **`airflow-provider-duckless` 0.10 needs `duckless` 0.10**, for `code=` and lists of sources.
 
 ## 0.9: DuckDB 2.0
 
