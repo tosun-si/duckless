@@ -1,17 +1,19 @@
 ---
 title: Writing DuckDB jobs
-description: "DuckDB jobs in SQL or Python on GCS: reading big CSV and Parquet files fast, writing Parquet in parallel, custom images."
+description: "DuckDB jobs in SQL or Python on GCS: Python projects and modules, several stages in one session, reading big CSV and Parquet files fast, writing Parquet in parallel, custom images."
 ---
 
-A job is one of three things:
+A job is one of these:
 
 | You give | DuckLess runs | Command |
 | --- | --- | --- |
 | a `.sql` file | every statement, in order, on the runner | `duckless run job.sql` |
 | a `.py` file | the script, with `duckless_runtime` importable | `duckless run job.py` |
+| a Python module of your project | the module, like `python -m` | `duckless run my_project.jobs.daily --code src` |
+| several of the above | each one in order, in one DuckDB session | `duckless run prepare.sql my_project.jobs.score publish.sql --code src` |
 | an image and a command | your command, in your image | `duckless exec --image … -- <command>` |
 
-In all three cases the job runs on its own VM, with the service account created by
+In every case the job runs on its own VM, with the service account created by
 `duckless init`. That account can read and write the work bucket, and the buckets you
 passed to `init --data-bucket`.
 
@@ -98,6 +100,68 @@ con.create_function("segment", segment_arrow, ["DOUBLE", "BIGINT"], "VARCHAR", t
 DuckDB calls it on batches of about 2,000 rows, in parallel. The same ten million rows take
 a few seconds. The plain `segment` function stays easy to unit test with small arrays.
 
+## Python projects and several stages
+
+Business logic rarely fits one file: it lives in a package, with modules that import each other and
+unit tests next to them. `duckless run` takes a module of that package by its dotted name, and
+runs it the way `python -m` does: `__name__` is `"__main__"`, relative imports work, and a package
+runs its `__main__.py`.
+
+```bash
+duckless run my_project.jobs.daily --code src -m n2-highmem-16
+```
+
+The module's code comes from one of two places:
+
+| | How | When |
+| --- | --- | --- |
+| `--code <directory>` | the directory is zipped, shipped with the job and put first on the Python path, like `PYTHONPATH` | development, and projects whose dependencies the runner image already has |
+| `--image <image>` | your image, built `FROM` the runner with the project installed ([below](#your-own-image)) | production: versioned, with the project's own dependencies |
+
+`--code` ships what `PYTHONPATH` would see: point it at the directory that holds the package
+(`src` in a src layout, the project root otherwise). Caches, virtualenvs, `.git` and `.env` files
+are left out; more than 50 MB is refused (that is data, not code: put it on GCS). Job VMs have no
+internet access, so `--code` cannot bring new dependencies: they belong in an image.
+
+### Several stages
+
+Give several sources and they run one after the other on the same VM, in one DuckDB session:
+
+```bash
+duckless run prepare.sql my_project.jobs.score publish.sql --code src -m n2-highmem-32 --spot
+```
+
+```sql
+-- prepare.sql
+CREATE TABLE orders AS SELECT * FROM read_parquet('gs://${DUCKLESS_BUCKET}/raw/orders/*.parquet');
+```
+
+```python
+# src/my_project/jobs/score.py
+from duckless_runtime import connect
+from my_project.rules import scored
+
+con = connect()  # the job's session: `orders` is there
+con.sql(f"CREATE TABLE scored AS {scored('orders')}")
+```
+
+```sql
+-- publish.sql
+COPY scored TO 'gs://${DUCKLESS_BUCKET}/marts/scored' (FORMAT parquet, PER_THREAD_OUTPUT);
+```
+
+- **Tables stay in the session.** A table a stage creates is there for the next ones, without a
+  round trip through GCS. `TEMP` tables are the exception: they belong to the connection that
+  created them, and each Python stage gets its own (a cursor on the session). Extensions, secrets
+  and attached catalogs (DuckLake) are shared too.
+- **The first failure stops the job.** `duckless status` lists each stage with its duration and
+  status, then the statements of the SQL ones; the error names the stage that failed.
+- **`sys.exit()` in a stage:** 0 counts as a success, any other code as a failure.
+- **One machine for the whole job**: size it for the heaviest stage, or let `--machine auto` do it
+  from the job's previous runs.
+
+A job of several stages, a module, or `--code` needs a runner image from DuckLess 0.10 or later.
+
 ## Your own image
 
 `duckless exec` runs any command in any image. The command replaces the image entrypoint:
@@ -113,6 +177,14 @@ runner image:
 ```dockerfile
 FROM ghcr.io/tosun-si/duckless-runner:0.9.1
 COPY --chown=app:app my_project/ ./my_project/
+```
+
+With your project installed in such an image, `duckless run --image` runs its modules through
+the runner, with the same metrics, `--machine auto` and stage listing as any other job, where
+`duckless exec` gives none of them:
+
+```bash
+duckless run my_project.jobs.daily --image europe-docker.pkg.dev/acme/jobs/my-project:1.4
 ```
 
 Jobs pull the image as the runner service account. For an image in another Artifact Registry

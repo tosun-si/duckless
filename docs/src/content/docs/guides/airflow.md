@@ -23,6 +23,18 @@ with DAG(
     )
 ```
 
+A Python project deployed with the DAGs (on Composer, under the `dags/` folder) runs its modules
+from there:
+
+```python
+daily = DuckLessRunOperator(
+    task_id="daily",
+    source=["jobs/prepare.sql", "my_project.jobs.score"],
+    code="src",  # dags/src/my_project/…
+    machine="auto",
+)
+```
+
 ## Install
 
 ```bash
@@ -44,7 +56,8 @@ module). The triggerer must be enabled (it is by default on Composer 3).
 
 | Parameter | Default | |
 | --- | --- | --- |
-| `source` | | a `.sql` or `.py` file: relative to the DAG file, absolute, or `gs://` |
+| `source` | | a `.sql` / `.py` file (relative to the DAG file, or absolute) or a Python module (`my_project.jobs.daily`), or a list of them run as [stages](/duckless/guides/writing-jobs/#several-stages) |
+| `code` | | a directory put on the job's Python path, like `PYTHONPATH`; relative to the DAG file |
 | `machine` | `n2-highmem-16` | the machine type, or `"auto"` to [size it from its previous runs](/duckless/guides/machines/#let-the-previous-runs-decide---machine-auto); `on="auto"` sends it to Cloud Run Jobs when it fits there |
 | `spot`, `local_ssd_count` | `False`, smallest valid | as for `duckless run` |
 | `env` | `{}` | variables for the job (`${VAR}` in SQL, `os.environ` in Python); templated |
@@ -56,7 +69,7 @@ module). The triggerer must be enabled (it is by default on Composer 3).
 | `deferrable` | `True` | wait in the triggerer; `False` waits in the worker |
 | `poll_seconds` | `30` | how often the job's state is read |
 
-`source`, `env`, `machine`, `image`, `command` and `name` are templated (`{{ ds }}`, `{{ params.x }}`).
+`source`, `code`, `env`, `machine`, `image`, `command` and `name` are templated (`{{ ds }}`, `{{ params.x }}`).
 
 ## What the task returns
 

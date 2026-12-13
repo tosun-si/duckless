@@ -1,17 +1,30 @@
 ---
 name: writing-jobs
-description: Write DuckLess jobs (SQL files, Python scripts with duckless_runtime, or custom images with `duckless exec`) that read and write Parquet on GCS fast. Use when creating, reviewing or porting a data job for DuckLess, or when a job is slow on GCS writes or Python UDFs.
+description: Write DuckLess jobs (SQL files, Python scripts and modules of a Python project with duckless_runtime, several stages in one session, or custom images with `duckless exec`) that read and write Parquet on GCS fast. Use when creating, reviewing or porting a data job for DuckLess, or when a job is slow on GCS writes or Python UDFs.
 ---
 
 # Writing DuckLess jobs
 
-Three kinds of job; pick the simplest that fits:
+Pick the simplest that fits:
 
 | Job | When | Command |
 | --- | --- | --- |
 | `.sql` file | transformations expressible in SQL (most) | `duckless run job.sql -m <machine>` |
 | `.py` file | logic around queries, Python libraries, Arrow/NumPy UDFs | `duckless run job.py -m <machine>` |
+| module of a Python project | logic split in a package, with unit tests | `duckless run pkg.jobs.daily --code src -m <machine>` |
+| several of the above | SQL and Python steps sharing tables | `duckless run prepare.sql pkg.jobs.score publish.sql --code src` |
 | image + command | an existing tool (dbt-duckdb, a CLI) | `duckless exec --image <img> -m <machine> -- <cmd>` |
+
+## Python projects and stages
+
+- A source that is not a `.sql` / `.py` file is a module name, run like `python -m`.
+- Its code: `--code <dir>` (zipped, put on the Python path like `PYTHONPATH`; no new dependencies,
+  job VMs have no internet) or `--image <img>` built `FROM` the runner with the project installed.
+- Several sources run in order in one DuckDB session: a table created by a stage is there for the
+  next ones, without writing to GCS in between; not `TEMP` tables (each Python stage has its own
+  cursor). The first failure stops the job; `duckless status` lists the stages.
+- Prefer `duckless run --image … pkg.module` over `duckless exec … python -m pkg.module`: same
+  code, but with the runner's metrics, `--machine auto` and stage listing.
 
 ## SQL jobs
 

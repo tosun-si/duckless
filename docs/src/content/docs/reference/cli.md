@@ -42,9 +42,16 @@ with their own Terraform instead.
 
 ## Jobs
 
-### `duckless run <file>`
+### `duckless run <source…>`
 
-Runs a `.sql` or `.py` file on the runner image.
+Runs `.sql` / `.py` files and Python modules (`my_project.jobs.daily`) on the runner image;
+several run one after the other in one DuckDB session
+([how](/duckless/guides/writing-jobs/#python-projects-and-several-stages)). Also takes:
+
+| Option | Default | |
+| --- | --- | --- |
+| `--code` | none | local directory put on the job's Python path, like `PYTHONPATH` |
+| `--image` | `$DUCKLESS_IMAGE` | runner image, e.g. one built `FROM` it with your project installed |
 
 ### `duckless exec --image <image> -- <command…>`
 
@@ -61,13 +68,13 @@ Both take:
 | `--max-run-seconds` | `10800` | hard limit on the job duration |
 | `--wait` / `--no-wait` | wait | follow the job until it ends |
 | `--on` | `auto` | `auto`, `batch` or `cloudrun`: see [Cloud Batch or Cloud Run Jobs](/duckless/guides/machines/#cloud-batch-or-cloud-run-jobs) |
-| `--name` | the file name, or the command | start of the job id (`dl-<name>-…`), and what `--machine auto` groups runs by |
+| `--name` | the first source's name, or the command | start of the job id (`dl-<name>-…`), and what `--machine auto` groups runs by |
 
 ### `duckless status <job-id>`
 
 State, timeline, and once the job is over, the runner's metrics: duration of each
-statement, peak memory, peak spill, and what ran: the image, the DuckDB version, the sha256 of the
-job's SQL or script, and each `to_bigquery` write (table, mode, rows, bytes billed).
+statement (grouped by stage for a job of several), peak memory, peak spill, and what ran: the image,
+the DuckDB version, the sha256 of the job's SQL, scripts and `--code`, and each `to_bigquery` write (table, mode, rows, bytes billed).
 
 Once the job is over, it also shows what it cost:
 

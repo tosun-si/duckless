@@ -47,6 +47,7 @@ duckless init --project my-project --region europe-west1
 duckless preflight --machine n2-highmem-32 --spot
 duckless run job.sql --machine n2-highmem-32 --spot
 duckless run job.sql --machine auto          # sized from the job's previous runs
+duckless run prepare.sql my_project.jobs.score publish.sql --code src   # stages, a Python module
 duckless exec --image <your-image> --machine n2-highmem-16 -- dbt build
 duckless status <job-id>                     # state, metrics, cost
 duckless list                                # recent jobs and what they cost
