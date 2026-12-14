@@ -2,10 +2,12 @@
 
     python -m duckless_runtime sql <gs://…/job.sql | path>
     python -m duckless_runtime py  <gs://…/job.py  | path> [args…]
-    python -m duckless_runtime stages [--code <gs://…/code.zip | path>] <stage>…
+    python -m duckless_runtime stages [--code <uri>] [--partitions <uri>] <stage>…
 
 A stage is sql:<uri>, py:<uri> or mod:<package.module>; stages run in order, in one DuckDB
 session, and the first failure stops the job. --code is a zip put on the Python path.
+--partitions is the JSON list of a fan-out job: the task runs entry BATCH_TASK_INDEX (or
+CLOUD_RUN_TASK_INDEX) with its PARTITION_* variables, and writes tasks/<index>.json.
 
 Env: DUCKLESS_JOB_ID, DUCKLESS_METRICS_URI (gs://…/metrics.json).
 """
@@ -38,6 +40,8 @@ PREVIEW_ROWS = 20
 GCS_SCHEMES = ("gs://", "gcs://", "gcss://")
 ROW_STATEMENTS = frozenset({duckdb.StatementType.SELECT, duckdb.StatementType.PRAGMA})
 STAGE_KINDS = ("sql", "py", "mod")
+STAGE_OPTIONS = ("--code", "--partitions")
+TASK_INDEX_VARS = ("BATCH_TASK_INDEX", "CLOUD_RUN_TASK_INDEX")
 
 
 # ---------- pure ----------
@@ -65,12 +69,26 @@ def parse_stage(arg: str) -> tuple[str, str]:
     return kind, where
 
 
-def parse_stages_args(args: Sequence[str]) -> tuple[str | None, tuple[tuple[str, str], ...]]:
-    """[--code <uri>] <stage>… -> (code uri, stages)."""
-    code_uri, rest = (args[1], args[2:]) if len(args) >= 2 and args[0] == "--code" else (None, args)
+def parse_stages_args(args: Sequence[str]) -> tuple[dict[str, str], tuple[tuple[str, str], ...]]:
+    """[--code <uri>] [--partitions <uri>] <stage>… -> ({"--code": uri, …}, stages)."""
+    options: dict[str, str] = {}
+    rest = list(args)
+    while rest and rest[0] in STAGE_OPTIONS:
+        if len(rest) < 2:
+            raise ValueError(f"{rest[0]} needs a value")
+        options[rest[0]], rest = rest[1], rest[2:]
     if not rest:
         raise ValueError("no stage to run")
-    return code_uri, tuple(parse_stage(a) for a in rest)
+    return options, tuple(parse_stage(a) for a in rest)
+
+
+def task_index(env: Mapping[str, str]) -> int:
+    return int(next((env[v] for v in TASK_INDEX_VARS if env.get(v)), "0"))
+
+
+def task_metrics_uri(metrics_uri: str | None, index: int) -> str | None:
+    """runs/<id>/metrics.json -> runs/<id>/tasks/<index>.json: one file per partition."""
+    return f"{metrics_uri.rsplit('/', 1)[0]}/tasks/{index:04d}.json" if metrics_uri else None
 
 
 def stages_sha256(stages: Sequence[Mapping], code_sha256: str | None) -> str:
@@ -272,7 +290,7 @@ def main(argv: list[str]) -> int:
         return 2
     mode = argv[1]
     try:
-        code_uri, stages = parse_stages_args(argv[2:]) if mode == "stages" else (None, ())
+        options, stages = parse_stages_args(argv[2:]) if mode == "stages" else ({}, ())
     except ValueError as e:
         print(f"{e}\n{__doc__}", file=sys.stderr)
         return 2
@@ -281,15 +299,27 @@ def main(argv: list[str]) -> int:
     started = time.time()
     con = connect()
     share_session(con)  # the job's connect() calls get cursors on this session
+    metrics_uri = os.environ.get("DUCKLESS_METRICS_URI")
+    task: dict = {}
+    if "--partitions" in options:
+        index = task_index(os.environ)
+        partition = json.loads(read_source(con, options["--partitions"]))[index]
+        os.environ.update(partition["env"])  # ${PARTITION…} in SQL, os.environ in Python
+        metrics_uri = task_metrics_uri(metrics_uri, index)
+        task = {"task_index": index, "partition": partition["name"]}
+        log("partition_started", **task, uri=partition["uri"])
     stop = threading.Event()
     peak_spill = watch_peak_spill(Path(settings.temp_directory), stop)
 
-    outcome = run_stages(con, stages, code_uri) if mode == "stages" else run_job(con, mode, argv[2], argv[3:])
+    outcome = (
+        run_stages(con, stages, options.get("--code")) if mode == "stages" else run_job(con, mode, argv[2], argv[3:])
+    )
 
     stop.set()
     metrics = {
         "job_id": os.environ.get("DUCKLESS_JOB_ID"),
         "mode": mode,
+        **task,
         "source": " ".join(where for _, where in stages) if mode == "stages" else argv[2],
         "settings": asdict(settings),
         "started_at": started,
@@ -302,7 +332,7 @@ def main(argv: list[str]) -> int:
         "bigquery_writes": written_to_bigquery(),
     }
     log("job_done", **{k: v for k, v in metrics.items() if k not in ("steps", "stages")})
-    write_metrics(con, os.environ.get("DUCKLESS_METRICS_URI"), metrics)
+    write_metrics(con, metrics_uri, metrics)
     return 0 if outcome["status"] == "succeeded" else 1
 
 

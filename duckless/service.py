@@ -12,6 +12,15 @@ from pathlib import Path
 
 from duckless.core.cost import PriceTable, job_cost
 from duckless.core.errors import DucklessError
+from duckless.core.fanout import (
+    Partition,
+    check_partitions,
+    combine_task_metrics,
+    match_partitions,
+    parse_pattern,
+    partitions_document,
+    value_partitions,
+)
 from duckless.core.infra import (
     BOOTSTRAP_APIS,
     CATALOG_BOOTSTRAP_APIS,
@@ -40,6 +49,7 @@ from duckless.core.job import (
     JobStatus,
     LogLine,
     Stage,
+    is_fan_out,
     job_id_head,
     job_name,
     job_stages,
@@ -51,7 +61,15 @@ from duckless.core.machine import resolve_machine
 from duckless.core.org_policy import CONSTRAINTS, org_policy_checks
 from duckless.core.preflight import PreflightReport, preflight_report, rejected_machine
 from duckless.core.sizing import HISTORY_RUNS, Sizing, choose_machine
-from duckless.ports import ArtifactStore, Executor, InfraBootstrap, InfraDeployer, LogReader, QuotaReader
+from duckless.ports import (
+    ArtifactStore,
+    Executor,
+    InfraBootstrap,
+    InfraDeployer,
+    LogReader,
+    ObjectLister,
+    QuotaReader,
+)
 
 # Runs without metrics (running, killed) are skipped: read a few more than HISTORY_RUNS at most.
 MAX_METRICS_READS = 2 * HISTORY_RUNS
@@ -67,10 +85,24 @@ def run_job(
     nonce: Callable[[], str],
     platform_env: Mapping[str, str] | None = None,
     is_file: Callable[[str], bool],
+    object_lister: ObjectLister | None = None,
 ) -> JobStatus:
     # Everything that can be rejected is rejected before the upload.
-    draft = plan_job(request, default_image=default_image, now=clock(), nonce=nonce(), is_file=is_file)
+    job_stages(request, is_file)  # a bad source fails before listing a bucket
+    partitions = list_partitions(request, object_lister=object_lister) if is_fan_out(request) else ()
+    draft = plan_job(
+        request,
+        default_image=default_image,
+        now=clock(),
+        nonce=nonce(),
+        is_file=is_file,
+        partition_count=len(partitions),
+    )
     uploaded = _upload(draft, request, job_stages(request, is_file), artifact_store)
+    if partitions:
+        uploaded = replace(
+            uploaded, partitions_uri=artifact_store.upload_partitions(draft.job_id, partitions_document(partitions))
+        )
     run_facts = {"DUCKLESS_IMAGE_REF": draft.image}  # recorded in the job's metrics
     env = merged_env(request.env, {**(platform_env or {}), **run_facts, **artifact_store.runner_env(draft.job_id)})
     return executor.submit(replace(uploaded, env=env))
@@ -97,11 +129,35 @@ def _upload(draft: JobSpec, request: JobRequest, stages: tuple[Stage, ...], stor
     )
 
 
+def list_partitions(request: JobRequest, *, object_lister: ObjectLister | None) -> tuple[Partition, ...]:
+    """The partitions of a fan-out job, in the order of its tasks: listed from GCS, or the values given."""
+    if request.partition_values:
+        partitions = value_partitions(request.partition_values)
+        check_partitions(partitions, "--partition-values")
+        return partitions
+    if object_lister is None or not request.partitions:
+        raise DucklessError("listing partitions needs an object lister")
+    pattern = parse_pattern(request.partitions)
+    partitions = match_partitions(pattern, object_lister.objects(pattern.bucket, pattern.prefix))
+    check_partitions(partitions, f"--partitions {request.partitions}")
+    return partitions
+
+
+def _metrics(job_id: str, store: ArtifactStore, partition_count: int | None = None) -> Mapping | None:
+    """The runner's metrics; for a fan-out job, its tasks' metrics combined."""
+    metrics = store.read_metrics(job_id)
+    if metrics is not None or partition_count == 1:
+        return metrics
+    tasks = store.read_task_metrics(job_id)
+    return combine_task_metrics(tasks, partition_count or len(tasks))
+
+
 def size_job(request: JobRequest, *, artifact_store: ArtifactStore) -> Sizing:
-    """The machine for `--machine auto`, from the metrics of the job's recent runs (same name)."""
+    """The machine for `--machine auto`, from the metrics of the job's recent runs (same name); for a
+    fan-out job, the machine of one worker, from the partition that needed the most."""
     head = job_id_head(job_name(request))
     candidates = runs_of(head, artifact_store.run_ids(head))[:MAX_METRICS_READS]
-    metrics = (artifact_store.read_metrics(job_id) for job_id in candidates)
+    metrics = (_metrics(job_id, artifact_store) for job_id in candidates)
     history = tuple(islice((m for m in metrics if m), HISTORY_RUNS))  # stops reading once enough
     return choose_machine(
         history, placement=request.placement, spot=request.spot, local_ssd_count=request.local_ssd_count
@@ -121,7 +177,8 @@ def get_job(
     if not status.state.is_terminal:
         return JobReport(status)
     cost = job_cost(status, region, prices()) if prices is not None else None
-    return JobReport(status, artifact_store.read_metrics(job_id), cost)
+    partition_count = status.tasks.total if status.tasks else 1
+    return JobReport(status, _metrics(job_id, artifact_store, partition_count), cost)
 
 
 def list_jobs(
@@ -152,13 +209,19 @@ def cancel_job(job_id: str, *, executor: Executor) -> None:
 
 
 def preflight(
-    machine: str, *, spot: bool, local_ssd_count: int | None, quota_reader: QuotaReader, region: str
+    machine: str,
+    *,
+    spot: bool,
+    local_ssd_count: int | None,
+    quota_reader: QuotaReader,
+    region: str,
+    workers: int = 1,
 ) -> PreflightReport:
     try:
         resolved, count = resolve_machine(machine, local_ssd_count)
     except DucklessError as e:
         return rejected_machine(region, str(e))
-    return preflight_report(region, resolved, count, spot, quota_reader.regional_quotas(region))
+    return preflight_report(region, resolved, count, spot, quota_reader.regional_quotas(region), workers)
 
 
 def _infra_email(request: InfraRequest) -> str:

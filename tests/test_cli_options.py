@@ -110,3 +110,67 @@ class TestRunSources:
         assert result.exit_code == 0, result.output
         assert requests[0].sources == ("prepare.sql", "shop.jobs.score")
         assert requests[0].code == tmp_path / "src" and requests[0].image == "acme/jobs:1"
+
+
+class TestFanOutOptions:
+    def test_given_plan_only_when_running_then_partitions_listed_and_nothing_submitted(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # given
+        from duckless.core.fanout import Partition
+
+        requests = []
+
+        class Services:
+            def list_partitions(self, request):
+                requests.append(request)
+                return (Partition("gs://b/d=1", "d=1", 3 * 1024**2), Partition("gs://b/d=2", "d=2", 1024**2))
+
+            def run_job(self, request):
+                raise AssertionError("--plan-only must not submit")
+
+        monkeypatch.setattr(cli, "gcp_services", lambda settings: Services())
+
+        # when
+        result = CliRunner().invoke(
+            cli.app,
+            ["run", "daily.sql", "--partitions", "gs://b/d=*", "--workers", "4", "--plan-only"],
+            env={**ENV, "DUCKLESS_PROJECT": "p"},
+        )
+
+        # then
+        assert result.exit_code == 0, result.output
+        assert requests[0].partitions == "gs://b/d=*" and requests[0].workers == 4
+        assert result.output.splitlines()[0] == "2 partition(s), 0.00 GB, 2 at a time"
+        assert "d=1" in result.output and "3.0 MB" in result.output
+
+
+class TestFanOutRendering:
+    def test_given_task_counts_when_rendering_then_progress_without_empty_states(self) -> None:
+        # given
+        from duckless.core.job import TaskCounts
+
+        # when / then
+        assert cli.progress(TaskCounts(40, succeeded=12, running=8)) == "12/40 succeeded, 8 running"
+
+    def test_given_partitions_when_rendering_then_failed_first_with_their_error(self) -> None:
+        # given
+        metrics = {
+            "partitions": [
+                {"index": 0, "partition": "d=1", "status": "succeeded", "seconds": 3.0, "peak_rss_gb": 1.0},
+                {
+                    "index": 1,
+                    "partition": "d=2",
+                    "status": "failed",
+                    "seconds": 1.0,
+                    "peak_rss_gb": 0.5,
+                    "error": "Boom",
+                },
+            ]
+        }
+
+        # when
+        lines = cli.partition_lines(metrics)
+
+        # then
+        assert lines == ["  d=2  failed  1.0s  rss 0.5 GB  Boom", "  d=1  succeeded  3.0s  rss 1.0 GB"]

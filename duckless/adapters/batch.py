@@ -1,12 +1,17 @@
-"""Executor on Cloud Batch: one task, one VM per job, deleted when the job ends."""
+"""Executor on Cloud Batch: one VM per job, deleted when the job ends; a fan-out job runs one task per
+partition on `parallelism` VMs, each VM taking the next task as it frees up."""
 
+import re
+from collections.abc import Iterable
+from dataclasses import replace
+from datetime import datetime
 from itertools import islice
 
 from google.api_core.exceptions import NotFound
 from google.cloud import batch_v1
 
 from duckless.core.errors import DucklessError, JobNotFoundError
-from duckless.core.job import JobEvent, JobKind, JobSpec, JobState, JobStatus
+from duckless.core.job import JobEvent, JobKind, JobSpec, JobState, JobStatus, TaskCounts
 from duckless.core.machine import LOCAL_SSD_GB
 from duckless.settings import Settings
 
@@ -127,7 +132,13 @@ def build_job(spec: JobSpec, settings: Settings) -> batch_v1.Job:
         ),
     )
     return batch_v1.Job(
-        task_groups=[batch_v1.TaskGroup(task_spec=task, task_count=1)],
+        task_groups=[
+            batch_v1.TaskGroup(
+                task_spec=task,
+                task_count=spec.task_count,
+                **({"parallelism": spec.parallelism} if spec.task_count > 1 else {}),
+            )
+        ],
         allocation_policy=allocation,
         logs_policy=batch_v1.LogsPolicy(destination=batch_v1.LogsPolicy.Destination.CLOUD_LOGGING),
         labels={"app": "duckless", "duckless-kind": spec.kind.value},
@@ -143,6 +154,44 @@ def billed_window_seconds(events) -> float | None:
     start = next((e.event_time for e in events if "to SCHEDULED" in e.description), None)
     end = next((e.event_time for e in reversed(events) if any(s in e.description for s in _ENDED)), None)
     return (end - start).total_seconds() if start and end and end >= start else None
+
+
+_VM = re.compile(r"instances/([\w-]+)")
+_TASK_ENDED = re.compile(r"to (SUCCEEDED|FAILED)")
+
+
+def task_vm_end(events) -> tuple[str, datetime] | None:
+    """The VM a task last ran on, and when it ended; None while it runs or when unknown."""
+    started = (_VM.search(e.description) for e in reversed(events) if "to RUNNING" in e.description)
+    vm = next((m.group(1) for m in started if m), None)
+    end = next((e.event_time for e in reversed(events) if _TASK_ENDED.search(e.description)), None)
+    return (vm, end) if vm and end else None
+
+
+def vm_seconds(requested_at: datetime, task_ends: Iterable[tuple[str, datetime]]) -> float:
+    """Batch deletes a VM once no task is left for it (measured): each VM is billed from the VM
+    request to the end of its last task, boot included."""
+    last: dict[str, datetime] = {}
+    for vm, end in task_ends:
+        last[vm] = max(end, last.get(vm, end))
+    return sum(max((end - requested_at).total_seconds(), 0.0) for end in last.values())
+
+
+def task_counts(job: batch_v1.Job) -> TaskCounts | None:
+    total = job.task_groups[0].task_count if job.task_groups else 1
+    if total <= 1:
+        return None
+    counts = next((dict(group.counts) for group in job.status.task_groups.values()), {})
+    return TaskCounts(
+        total=total,
+        succeeded=counts.get("SUCCEEDED", 0),
+        failed=counts.get("FAILED", 0),
+        running=counts.get("RUNNING", 0) + counts.get("ASSIGNED", 0),
+    )
+
+
+def requested_at(events) -> datetime | None:
+    return next((e.event_time for e in events if "to SCHEDULED" in e.description), None)
 
 
 def local_ssd_gb(policy: batch_v1.AllocationPolicy.InstancePolicy) -> int:
@@ -165,6 +214,7 @@ def status_from_job(job: batch_v1.Job) -> JobStatus:
         events=tuple(JobEvent(at=e.event_time, description=e.description.split(" for job ")[0]) for e in events),
         billed_seconds=(billed_window_seconds(events) or run_seconds) if state.is_terminal else None,
         local_ssd_gb=local_ssd_gb(policy),
+        tasks=task_counts(job),
     )
 
 
@@ -190,9 +240,19 @@ class BatchExecutor:
 
     def get(self, job_id: str) -> JobStatus:
         try:
-            return status_from_job(self._client.get_job(name=self._name(job_id)))
+            return self._status(self._client.get_job(name=self._name(job_id)))
         except NotFound as e:
             raise JobNotFoundError(job_id) from e
+
+    def _status(self, job: batch_v1.Job) -> JobStatus:
+        """A fan-out job that ended is billed per VM, from its tasks (one list call)."""
+        status = status_from_job(job)
+        start = requested_at(job.status.status_events)
+        if status.tasks is None or not status.state.is_terminal or start is None:
+            return status
+        tasks = self._client.list_tasks(parent=f"{job.name}/taskGroups/{job.task_groups[0].name.rsplit('/', 1)[-1]}")
+        ends = (found for t in tasks if (found := task_vm_end(t.status.status_events)))
+        return replace(status, billed_seconds=vm_seconds(start, ends) or status.billed_seconds)
 
     def recent(self, limit: int) -> tuple[JobStatus, ...]:
         jobs = self._client.list_jobs(
@@ -200,7 +260,7 @@ class BatchExecutor:
                 parent=self._parent(), filter=DUCKLESS_FILTER, order_by="create_time desc", page_size=limit
             )
         )
-        return tuple(status_from_job(job) for job in islice(jobs, limit))  # stops paging once enough
+        return tuple(self._status(job) for job in islice(jobs, limit))  # stops paging once enough
 
     def cancel(self, job_id: str) -> None:
         if not hasattr(self._client, "cancel_job"):

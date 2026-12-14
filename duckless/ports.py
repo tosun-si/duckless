@@ -1,6 +1,6 @@
 """Outbound ports: what the service needs from the outside world. Adapters live in duckless.adapters."""
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
@@ -49,8 +49,25 @@ class ArtifactStore(Protocol):
         """None until the runner has written them."""
         ...
 
+    def upload_partitions(self, job_id: str, document: list[dict[str, Any]]) -> str:
+        """Writes a fan-out job's partitions (task i runs entry i); returns the URI the runner reads."""
+        ...
+
+    def read_task_metrics(self, job_id: str) -> tuple[Mapping[str, Any], ...]:
+        """The metrics each task of a fan-out job wrote, in any order; () when none."""
+        ...
+
     def run_ids(self, prefix: str) -> tuple[str, ...]:
         """Ids of the runs kept in the work bucket whose id starts with `prefix`, in any order."""
+        ...
+
+
+class ObjectLister(Protocol):
+    """Lists the objects of a bucket, to find the partitions of a fan-out job."""
+
+    def objects(self, bucket: str, prefix: str) -> Iterable[tuple[str, int]]:
+        """(name, size) of every object under the prefix. Raises InvalidJobError when the bucket
+        cannot be listed, naming what is missing."""
         ...
 
 
