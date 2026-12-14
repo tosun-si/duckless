@@ -30,10 +30,11 @@ def quota_check(check: QuotaCheck) -> PreflightCheck:
 
 
 def preflight_report(
-    region: str, machine: MachineType, local_ssd_count: int, spot: bool, quotas: Mapping[str, Quota]
+    region: str, machine: MachineType, local_ssd_count: int, spot: bool, quotas: Mapping[str, Quota], workers: int = 1
 ) -> PreflightReport:
-    shape = PreflightCheck("machine", ok=True, detail=f"{machine.name}, {local_ssd_count} local SSD")
-    checks = check_quotas(required_quotas(machine, local_ssd_count, spot, quotas), quotas)
+    times = f" x {workers} workers" if workers > 1 else ""
+    shape = PreflightCheck("machine", ok=True, detail=f"{machine.name}, {local_ssd_count} local SSD{times}")
+    checks = check_quotas(required_quotas(machine, local_ssd_count, spot, quotas, workers), quotas)
     return PreflightReport(region, (shape, *map(quota_check, checks)))
 
 

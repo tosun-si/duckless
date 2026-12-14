@@ -50,9 +50,17 @@ def cloud_run_shape(machine: MachineType) -> CloudRunShape | None:
 
 
 def choose_executor(
-    placement: Placement, machine: MachineType, spot: bool, local_ssd_count: int | None
+    placement: Placement,
+    machine: MachineType,
+    spot: bool,
+    local_ssd_count: int | None,
+    *,
+    tasks: int = 1,
+    parallelism: int = 1,
 ) -> ExecutorKind:
-    """`auto` takes Cloud Run only when it changes nothing for the job: same size, no Spot, no local SSD asked."""
+    """`auto` takes Cloud Run only when it changes nothing for the job: same size, no Spot, no local SSD
+    asked, and for a fan-out job all its tasks at once: each next task on Cloud Run waits 10-20 s for
+    a new instance, where a Batch VM takes it in under a second (measured)."""
     fits = cloud_run_shape(machine) is not None
     if placement is Placement.BATCH:
         return ExecutorKind.BATCH
@@ -64,4 +72,5 @@ def choose_executor(
         if spot or local_ssd_count:
             raise InvalidJobError("Cloud Run Jobs has neither Spot nor local SSD; drop --spot / --local-ssd")
         return ExecutorKind.CLOUD_RUN
-    return ExecutorKind.CLOUD_RUN if fits and not spot and not local_ssd_count else ExecutorKind.BATCH
+    one_wave = tasks <= parallelism
+    return ExecutorKind.CLOUD_RUN if fits and not spot and not local_ssd_count and one_wave else ExecutorKind.BATCH

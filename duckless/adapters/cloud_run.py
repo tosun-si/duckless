@@ -6,13 +6,14 @@ DuckDB spills to an in-memory /tmp, so it is meant for jobs that fit in memory.
 """
 
 from collections.abc import Iterable, Mapping
+from dataclasses import replace
 from datetime import UTC, datetime
 
 from google.api_core.exceptions import NotFound
 from google.cloud import run_v2
 
 from duckless.core.errors import JobNotFoundError
-from duckless.core.job import JobEvent, JobKind, JobSpec, JobState, JobStatus
+from duckless.core.job import JobEvent, JobKind, JobSpec, JobState, JobStatus, TaskCounts
 from duckless.core.routing import CLOUD_RUN_MEMORY_FRACTION, CloudRunShape, ExecutorKind, cloud_run_shape
 from duckless.settings import Settings
 
@@ -67,7 +68,8 @@ def build_job(spec: JobSpec, settings: Settings) -> run_v2.Job:
     return run_v2.Job(
         labels={"app": "duckless", "duckless-kind": spec.kind.value},
         template=run_v2.ExecutionTemplate(
-            task_count=1,
+            task_count=spec.task_count,
+            **({"parallelism": spec.parallelism} if spec.task_count > 1 else {}),
             template=run_v2.TaskTemplate(
                 containers=[container],
                 max_retries=0,  # no Spot preemption here; a failed job is a real failure
@@ -123,7 +125,11 @@ def status_from(
         for c in (execution.conditions if execution else ())
         if c.last_transition_time and c.last_transition_time.year > 1970
     )
+    total = execution.task_count if execution else 1
     return JobStatus(
+        tasks=TaskCounts(total, execution.succeeded_count, execution.failed_count, execution.running_count)
+        if execution and total > 1
+        else None,
         job_id=job.name.rsplit("/", 1)[-1],
         uid=execution.name.rsplit("/", 1)[-1] if execution else "",
         state=execution_state(execution),
@@ -136,6 +142,16 @@ def status_from(
         # Billed per instance second, from start to completion; no Spot, no local disk.
         billed_seconds=run_seconds,
         cloud_run_shape=shape,
+    )
+
+
+def task_seconds(tasks: Iterable[run_v2.Task]) -> float:
+    """Billed per instance second: a fan-out job pays each task from start to completion, not the
+    execution's span (tasks run side by side)."""
+    return sum(
+        (t.completion_time - t.start_time).total_seconds()
+        for t in tasks
+        if t.start_time and t.completion_time and t.completion_time.year > 1970
     )
 
 
@@ -164,10 +180,25 @@ def latest_by_job(executions: Iterable[run_v2.Execution]) -> dict[str, run_v2.Ex
 
 
 class CloudRunExecutor:
-    def __init__(self, jobs: run_v2.JobsClient, executions: run_v2.ExecutionsClient, settings: Settings) -> None:
+    def __init__(
+        self,
+        jobs: run_v2.JobsClient,
+        executions: run_v2.ExecutionsClient,
+        settings: Settings,
+        tasks: run_v2.TasksClient | None = None,
+    ) -> None:
         self._jobs = jobs
         self._executions = executions
         self._settings = settings
+        self._tasks = tasks
+
+    def _status(self, job: run_v2.Job, execution: run_v2.Execution | None) -> JobStatus:
+        """A fan-out job that ended is billed from its tasks (one list call)."""
+        status = job_status(job, execution)
+        if status.tasks is None or not status.state.is_terminal or execution is None or self._tasks is None:
+            return status
+        billed = task_seconds(self._tasks.list_tasks(parent=execution.name))
+        return replace(status, billed_seconds=billed or status.billed_seconds)
 
     def _parent(self) -> str:
         return f"projects/{self._settings.project}/locations/{self._settings.region}"
@@ -189,7 +220,7 @@ class CloudRunExecutor:
 
     def get(self, job_id: str) -> JobStatus:
         job = self._job(job_id)
-        return job_status(job, self._latest_execution(job))
+        return self._status(job, self._latest_execution(job))
 
     def recent(self, limit: int) -> tuple[JobStatus, ...]:
         """Two list calls whatever the number of jobs: the jobs, then the executions of every job."""
@@ -201,7 +232,7 @@ class CloudRunExecutor:
         if not jobs:
             return ()
         executions = latest_by_job(self._executions.list_executions(parent=f"{self._parent()}/jobs/-"))
-        return tuple(job_status(job, executions.get(job.name.rsplit("/", 1)[-1])) for job in jobs)
+        return tuple(self._status(job, executions.get(job.name.rsplit("/", 1)[-1])) for job in jobs)
 
     def cancel(self, job_id: str) -> None:
         execution = self._latest_execution(self._job(job_id))

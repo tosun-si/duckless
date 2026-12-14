@@ -1,3 +1,5 @@
+import json
+import os
 import sys
 import zipfile
 from pathlib import Path
@@ -5,7 +7,7 @@ from pathlib import Path
 import duckdb
 import pytest
 from duckless_runtime import connect, share_session
-from duckless_runtime.__main__ import parse_stage, parse_stages_args, run_stages
+from duckless_runtime.__main__ import main, parse_stage, parse_stages_args, run_stages, task_index, task_metrics_uri
 
 
 @pytest.fixture
@@ -37,10 +39,12 @@ def zip_dir(directory: Path, archive: Path) -> str:
 class TestParseStages:
     def test_given_stage_args_when_parsing_then_kind_and_where_with_the_uri_colons_kept(self) -> None:
         # when
-        code, stages = parse_stages_args(["--code", "gs://b/code.zip", "sql:gs://b/a.sql", "mod:pkg.jobs.score"])
+        options, stages = parse_stages_args(
+            ["--code", "gs://b/code.zip", "--partitions", "gs://b/p.json", "sql:gs://b/a.sql", "mod:pkg.jobs.score"]
+        )
 
         # then
-        assert code == "gs://b/code.zip"
+        assert options == {"--code": "gs://b/code.zip", "--partitions": "gs://b/p.json"}
         assert stages == (("sql", "gs://b/a.sql"), ("mod", "pkg.jobs.score"))
 
     @pytest.mark.parametrize("arg", ["gs://b/a.sql", "sh:run.sh", "mod:"])
@@ -140,3 +144,54 @@ class TestSharedSession:
         # then
         assert rows == [(1,)]
         assert session.sql("SELECT count(*) FROM t").fetchall() == [(1,)]
+
+
+@pytest.fixture
+def clean_env():
+    """main() exports the partition's variables and shares its session: both restored after."""
+    saved = dict(os.environ)
+    yield
+    os.environ.clear()
+    os.environ.update(saved)
+    share_session(None)
+
+
+class TestPartitions:
+    @pytest.mark.parametrize(
+        ("env", "index"),
+        [({"BATCH_TASK_INDEX": "3"}, 3), ({"CLOUD_RUN_TASK_INDEX": "7"}, 7), ({}, 0)],
+    )
+    def test_given_the_platform_env_when_reading_the_task_index_then_batch_or_cloud_run(self, env, index) -> None:
+        # when / then
+        assert task_index(env) == index
+
+    def test_given_the_job_metrics_uri_when_a_task_writes_then_one_file_per_partition(self) -> None:
+        # when / then
+        assert task_metrics_uri("gs://w/runs/dl-x/metrics.json", 12) == "gs://w/runs/dl-x/tasks/0012.json"
+
+    def test_given_a_task_index_when_running_then_its_partition_variables_and_its_own_metrics(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clean_env
+    ) -> None:
+        # given: two partitions, this task is the second
+        partitions = tmp_path / "partitions.json"
+        partitions.write_text(
+            json.dumps(
+                [
+                    {"name": n, "uri": f"gs://raw/{n}", "env": {"PARTITION_NAME": n, "PARTITION_DATE": n[5:]}}
+                    for n in ("date=2026-12-01", "date=2026-12-02")
+                ]
+            )
+        )
+        job = write(tmp_path / "job.sql", "SELECT '${PARTITION_DATE}' AS day;")
+        (tmp_path / "tasks").mkdir()
+        monkeypatch.setenv("BATCH_TASK_INDEX", "1")
+        monkeypatch.setenv("DUCKLESS_METRICS_URI", str(tmp_path / "metrics.json"))
+
+        # when
+        code = main(["runner", "stages", "--partitions", str(partitions), f"sql:{job}"])
+
+        # then
+        metrics = json.loads((tmp_path / "tasks" / "0001.json").read_text().splitlines()[0])
+        assert code == 0 and not (tmp_path / "metrics.json").exists()
+        assert metrics["task_index"] == 1 and metrics["partition"] == "date=2026-12-02"
+        assert metrics["steps"][0]["preview"] == [["2026-12-02"]]

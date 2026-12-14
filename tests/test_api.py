@@ -89,7 +89,8 @@ def services(**overrides) -> tuple[Services, dict[str, list]]:
         list_jobs=lambda limit: (report(JobState.SUCCEEDED),)[:limit],
         job_logs=lambda job_id, since: (LogLine(NOW, "INFO", "job_done"),),
         cancel_job=lambda job_id: calls["cancel"].append(job_id),
-        preflight=lambda machine, spot, local_ssd_count: None,
+        preflight=lambda machine, spot, local_ssd_count, workers=1: None,
+        list_partitions=lambda request: (),
     )
     return replace(base, **overrides), calls
 

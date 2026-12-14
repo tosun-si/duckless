@@ -12,6 +12,7 @@ import typer
 
 from duckless.core.cost import CostEstimate
 from duckless.core.errors import DucklessError
+from duckless.core.fanout import Partition, workers_for
 from duckless.core.infra import (
     InfraRequest,
     InfraStatus,
@@ -21,7 +22,7 @@ from duckless.core.infra import (
     envrc_lines,
     needs_typed_name,
 )
-from duckless.core.job import JobReport, JobRequest, JobState, LogLine
+from duckless.core.job import JobReport, JobRequest, JobState, LogLine, TaskCounts
 from duckless.core.preflight import PreflightReport
 from duckless.core.routing import ExecutorKind, Placement
 from duckless.core.sizing import AUTO
@@ -81,8 +82,39 @@ def report_lines(report: JobReport) -> list[str]:
         f"{status.job_id}  {status.state}",
         f"  {status.executor.value} · {status.machine}{' (spot)' if status.spot else ''}  run {run}",
     ]
+    tasks = [f"  partitions: {progress(status.tasks)}"] if status.tasks else []
     events = [f"  {e.at:%H:%M:%S}  {e.description}" for e in status.events]
-    return head + cost_lines(report.cost) + events + metrics_lines(report.metrics)
+    return head + tasks + cost_lines(report.cost) + events + metrics_lines(report.metrics)
+
+
+def progress(tasks: TaskCounts) -> str:
+    parts = [f"{tasks.succeeded}/{tasks.total} succeeded"]
+    parts += [f"{tasks.failed} failed"] if tasks.failed else []
+    parts += [f"{tasks.running} running"] if tasks.running else []
+    return ", ".join(parts)
+
+
+def partition_lines(metrics: Mapping[str, Any], limit: int = 50) -> list[str]:
+    """One line per partition of a fan-out job, the failed ones first, with their error."""
+    rows = sorted(metrics.get("partitions") or (), key=lambda p: (p.get("status") == "succeeded", p.get("index") or 0))
+
+    def line(p: Mapping[str, Any]) -> str:
+        error = f"  {p['error']}" if p.get("error") else ""
+        return f"  {p.get('partition')}  {p.get('status')}  {p.get('seconds')}s  rss {p.get('peak_rss_gb')} GB{error}"
+
+    more = [f"  … {len(rows) - limit} more"] if len(rows) > limit else []
+    return [line(p) for p in rows[:limit]] + more
+
+
+def plan_lines(partitions: tuple[Partition, ...], workers: int) -> list[str]:
+    sizes = [p.size_bytes for p in partitions if p.size_bytes is not None]
+    total = f", {sum(sizes) / 1024**3:.2f} GB" if sizes else ""
+    head = f"{len(partitions)} partition(s){total}, {min(workers, len(partitions))} at a time"
+
+    def size(p: Partition) -> str:
+        return f"  {p.size_bytes / 1024**2:>10.1f} MB" if p.size_bytes is not None else ""
+
+    return [head, *(f"  {p.name}{size(p)}" for p in partitions)]
 
 
 def cost_lines(cost: CostEstimate | None) -> list[str]:
@@ -106,7 +138,7 @@ def metrics_lines(metrics: Mapping[str, Any] | None) -> list[str]:
         f"  bigquery {w['mode']} {w['table']}  {w['rows']} rows  billed {w['bytes_billed'] / 1024**2:.0f} MB"
         for w in metrics.get("bigquery_writes") or ()
     ]
-    return [summary, *error, *ran, *writes, *step_lines(metrics)]
+    return [summary, *error, *ran, *writes, *partition_lines(metrics), *step_lines(metrics)]
 
 
 def step_lines(metrics: Mapping[str, Any]) -> list[str]:
@@ -250,12 +282,15 @@ def _settled(services: Services, report: JobReport, attempts: int = 6) -> JobRep
 
 
 def _follow(services: Services, job_id: str) -> int:
-    last_state = None
+    last = None
     while True:
         report = services.get_job(job_id)
-        if report.status.state != last_state:
-            typer.echo(f"{datetime.now():%H:%M:%S}  {report.status.state}")
-            last_state = report.status.state
+        tasks = report.status.tasks
+        seen = (report.status.state, tasks)
+        if seen != last:
+            detail = f"  {progress(tasks)}" if tasks and report.status.state is JobState.RUNNING else ""
+            typer.echo(f"{datetime.now():%H:%M:%S}  {report.status.state}{detail}")
+            last = seen
         if report.status.state.is_terminal:
             final = _settled(services, report)
             _echo(report_lines(final))
@@ -462,6 +497,23 @@ def run(
     image: Annotated[
         str | None, typer.Option(help="Runner image to use, e.g. one built FROM it with your project installed")
     ] = None,
+    partitions: Annotated[
+        str | None,
+        typer.Option(
+            "--partitions",
+            help="Run once per partition: gs://bucket/path/date=* (each matching directory, in parallel); "
+            "the sources see it as ${PARTITION}, ${PARTITION_NAME}, ${PARTITION_<KEY>}",
+        ),
+    ] = None,
+    partition_values: Annotated[
+        str | None, typer.Option("--partition-values", help="Run once per value instead: FR,DE,IT")
+    ] = None,
+    workers: Annotated[
+        int | None, typer.Option("--workers", min=1, help="Partitions run at a time (default: 8)")
+    ] = None,
+    plan_only: Annotated[
+        bool, typer.Option("--plan-only", help="List the partitions and stop, without running anything")
+    ] = False,
     machine: Machine = "n2-highmem-16",
     spot: Spot = False,
     local_ssd: LocalSsd = None,
@@ -477,12 +529,18 @@ def run(
 
     `duckless run prepare.sql my_project.jobs.score publish.sql --code src` runs the three in order,
     in one DuckDB session: tables created by a stage are there for the next ones (TEMP tables
-    excepted); the first failure stops the job."""
+    excepted); the first failure stops the job.
+
+    `--partitions 'gs://raw/events/date=*' --workers 8` runs them once per partition, each on a
+    machine of its own, 8 at a time; a failed partition does not stop the others."""
     request = JobRequest(
         machine=machine,
         sources=tuple(sources),
         code=code,
         image=image,
+        partitions=partitions,
+        partition_values=tuple((partition_values or "").split(",")) if partition_values else (),
+        workers=workers,
         spot=spot,
         local_ssd_count=local_ssd,
         env=parse_env(env),
@@ -490,7 +548,18 @@ def run(
         name=name,
         placement=on,
     )
-    _submit(_scoped(ctx, project, region), request, wait)
+    cli = _scoped(ctx, project, region)
+    if plan_only:
+        if not (partitions or partition_values):
+            raise typer.BadParameter("--plan-only lists partitions: give --partitions or --partition-values")
+        try:
+            found = cli.services().list_partitions(request)
+        except DucklessError as e:
+            typer.echo(f"error: {e}", err=True)
+            raise typer.Exit(2) from e
+        _echo(plan_lines(found, workers_for(workers, len(found))))
+        return
+    _submit(cli, request, wait)
 
 
 @app.command("exec")
@@ -585,11 +654,12 @@ def preflight(
     machine: Machine = "n2-highmem-16",
     spot: Spot = False,
     local_ssd: LocalSsd = None,
+    workers: Annotated[int, typer.Option("--workers", min=1, help="Machines at once, for a fan-out job")] = 1,
     project: Project = None,
     region: Region = None,
 ) -> None:
     """Check a machine choice against GCE rules and the region's quotas."""
-    report = _scoped(ctx, project, region).services().preflight(machine, spot, local_ssd)
+    report = _scoped(ctx, project, region).services().preflight(machine, spot, local_ssd, workers)
     _echo(preflight_lines(report))
     raise typer.Exit(0 if report.ok else 1)
 

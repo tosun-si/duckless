@@ -33,22 +33,19 @@ class QuotaCheck:
 
 
 def required_quotas(
-    machine: MachineType, local_ssd_count: int, spot: bool, quotas: Mapping[str, Quota]
+    machine: MachineType, local_ssd_count: int, spot: bool, quotas: Mapping[str, Quota], vms: int = 1
 ) -> dict[str, float]:
-    """Quota metric -> amount a single job VM consumes.
+    """Quota metric -> amount the job's VMs consume (`vms` at once for a fan-out job).
 
     Spot VMs draw on PREEMPTIBLE_* quotas only when the project has one (limit > 0);
     otherwise they fall back on the standard quotas, which is the default for new projects.
     """
     preemptible_cpus = spot and quotas.get(PREEMPTIBLE_CPUS, Quota(0, 0)).limit > 0
     preemptible_ssd = spot and quotas.get(PREEMPTIBLE_LOCAL_SSD_GB, Quota(0, 0)).limit > 0
-    cpus = (
-        {PREEMPTIBLE_CPUS: machine.vcpus}
-        if preemptible_cpus
-        else {machine.cpu_quota_metric: machine.vcpus, CPUS: machine.vcpus}
-    )
+    vcpus = machine.vcpus * vms
+    cpus = {PREEMPTIBLE_CPUS: vcpus} if preemptible_cpus else {machine.cpu_quota_metric: vcpus, CPUS: vcpus}
     ssd_metric = PREEMPTIBLE_LOCAL_SSD_GB if preemptible_ssd else LOCAL_SSD_TOTAL_GB
-    ssd = {ssd_metric: local_ssd_count * LOCAL_SSD_GB} if local_ssd_count else {}
+    ssd = {ssd_metric: local_ssd_count * LOCAL_SSD_GB * vms} if local_ssd_count else {}
     return cpus | ssd
 
 

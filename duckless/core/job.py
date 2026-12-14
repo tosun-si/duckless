@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from duckless.core.errors import InvalidJobError
+from duckless.core.fanout import workers_for
 from duckless.core.machine import MachineType, resolve_machine, validate_local_ssd_count
 from duckless.core.routing import CloudRunShape, ExecutorKind, Placement, choose_executor, cloud_run_shape
 
@@ -80,6 +81,10 @@ class JobRequest:
     sources: tuple[Path | str, ...] = ()
     code: Path | None = None
     image: str | None = None
+    # Fan-out: run once per partition, a task each, `workers` at a time.
+    partitions: str | None = None  # gs://bucket/path/key=*
+    partition_values: tuple[str, ...] = ()
+    workers: int | None = None
     command: tuple[str, ...] = ()
     spot: bool = False
     local_ssd_count: int | None = None  # None = smallest count the machine accepts
@@ -106,6 +111,9 @@ class JobSpec:
     executor: ExecutorKind = ExecutorKind.BATCH
     stages: tuple[str, ...] = ()  # runner args of a STAGES job, `kind:where`
     code_uri: str | None = None
+    task_count: int = 1  # one task per partition for a fan-out job
+    parallelism: int = 1
+    partitions_uri: str | None = None
 
     def __post_init__(self) -> None:
         if not job_id_is_valid(self.job_id):
@@ -118,6 +126,10 @@ class JobSpec:
             raise InvalidJobError(f"a {self.kind} job needs a source file")
         if self.max_run_seconds <= 0:
             raise InvalidJobError("max_run_seconds must be positive")
+        if self.task_count < 1 or not 1 <= self.parallelism <= self.task_count:
+            raise InvalidJobError("a job needs 1 <= parallelism <= task_count")
+        if self.task_count > 1 and (self.kind is not JobKind.STAGES or not self.partitions_uri):
+            raise InvalidJobError("only a fan-out job (stages and partitions) runs several tasks")
         if self.executor is ExecutorKind.CLOUD_RUN:
             if self.local_ssd_count or self.spot or cloud_run_shape(self.machine) is None:
                 raise InvalidJobError(f"{self.machine.name} with Spot or local SSD cannot run on Cloud Run Jobs")
@@ -131,7 +143,11 @@ class JobSpec:
         if self.kind is JobKind.COMMAND:
             return self.command
         if self.kind is JobKind.STAGES:
-            return ("stages", *(("--code", self.code_uri) if self.code_uri else ()), *self.stages)
+            options = (
+                *(("--code", self.code_uri) if self.code_uri else ()),
+                *(("--partitions", self.partitions_uri) if self.partitions_uri else ()),
+            )
+            return ("stages", *options, *self.stages)
         return (self.kind.value, self.source_uri or "")
 
 
@@ -139,6 +155,20 @@ class JobSpec:
 class JobEvent:
     at: datetime
     description: str
+
+
+@dataclass(frozen=True, slots=True)
+class TaskCounts:
+    """Tasks of a fan-out job (one per partition) by state."""
+
+    total: int
+    succeeded: int = 0
+    failed: int = 0
+    running: int = 0
+
+    @property
+    def pending(self) -> int:
+        return max(self.total - self.succeeded - self.failed - self.running, 0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,6 +187,7 @@ class JobStatus:
     billed_seconds: float | None = None
     local_ssd_gb: int = 0
     cloud_run_shape: CloudRunShape | None = None
+    tasks: TaskCounts | None = None  # a fan-out job's partitions; None for a job of one task
 
 
 @dataclass(frozen=True, slots=True)
@@ -241,12 +272,20 @@ def job_stages(request: JobRequest, is_file: Callable[[str], bool]) -> tuple[Sta
     return tuple(parse_stage(source, is_file) for source in request_sources(request))
 
 
+def is_fan_out(request: JobRequest) -> bool:
+    return bool(request.partitions or request.partition_values)
+
+
 def job_kind(request: JobRequest, stages: tuple[Stage, ...]) -> JobKind:
     if request.command and stages:
         raise InvalidJobError("give either sources or a command, not both")
+    if request.partitions and request.partition_values:
+        raise InvalidJobError("give --partitions or --partition-values, not both")
     if request.command:
         if request.code:
             raise InvalidJobError("--code goes with sources; a command job brings its code in its image")
+        if is_fan_out(request):
+            raise InvalidJobError("partitions go with sources (`duckless run`), not with a command")
         return JobKind.COMMAND
     if not stages:
         raise InvalidJobError("nothing to run: give .sql / .py files, a Python module or a command")
@@ -256,7 +295,7 @@ def job_kind(request: JobRequest, stages: tuple[Stage, ...]) -> JobKind:
             f"{modules}: not a .sql / .py file, so a Python module; ship its code with --code <directory> "
             "(like PYTHONPATH) or run it from --image <an image with the project installed>"
         )
-    if len(stages) == 1 and stages[0].is_file and not request.code:
+    if len(stages) == 1 and stages[0].is_file and not request.code and not is_fan_out(request):
         return JobKind(stages[0].kind.value)  # the form runner images before 0.10 read
     return JobKind.STAGES
 
@@ -278,13 +317,29 @@ def merged_env(user_env: Mapping[str, str], runner_env: Mapping[str, str]) -> tu
 
 
 def plan_job(
-    request: JobRequest, *, default_image: str, now: datetime, nonce: str, is_file: Callable[[str], bool]
+    request: JobRequest,
+    *,
+    default_image: str,
+    now: datetime,
+    nonce: str,
+    is_file: Callable[[str], bool],
+    partition_count: int = 0,
 ) -> JobSpec:
-    """Validated spec, before the sources are uploaded (their URIs are placeholders until then)."""
+    """Validated spec, before the sources are uploaded (their URIs are placeholders until then).
+    A fan-out job gets one task per partition (`partition_count`), `workers` running at a time."""
     stages = job_stages(request, is_file)
     kind = job_kind(request, stages)
+    task_count = partition_count if is_fan_out(request) else 1
+    if is_fan_out(request) and task_count < 1:
+        raise InvalidJobError("a fan-out job needs at least one partition")
+    parallelism = workers_for(request.workers, task_count) if is_fan_out(request) else 1
     executor = choose_executor(
-        request.placement, MachineType.parse(request.machine), request.spot, request.local_ssd_count
+        request.placement,
+        MachineType.parse(request.machine),
+        request.spot,
+        request.local_ssd_count,
+        tasks=task_count,
+        parallelism=parallelism,
     )
     if executor is ExecutorKind.CLOUD_RUN:
         machine, local_ssd_count = MachineType.parse(request.machine), 0
@@ -303,4 +358,7 @@ def plan_job(
         executor=executor,
         stages=tuple(stage.runner_arg() for stage in stages) if kind is JobKind.STAGES else (),
         code_uri="pending-upload" if request.code else None,
+        task_count=task_count,
+        parallelism=parallelism,
+        partitions_uri="pending-upload" if is_fan_out(request) else None,
     )

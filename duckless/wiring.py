@@ -16,6 +16,7 @@ from pathlib import Path
 
 from duckless import service
 from duckless.core.cost import PriceTable
+from duckless.core.fanout import Partition
 from duckless.core.infra import DestroyPlan, InfraRequest, InfraStatus
 from duckless.core.job import JobReport, JobRequest, JobStatus, LogLine
 from duckless.core.lake import lake_env
@@ -32,7 +33,8 @@ class Services:
     list_jobs: Callable[[int], tuple[JobReport, ...]]
     job_logs: Callable[[str, datetime | None], tuple[LogLine, ...]]
     cancel_job: Callable[[str], None]
-    preflight: Callable[[str, bool, int | None], PreflightReport]
+    preflight: Callable[[str, bool, int | None, int], PreflightReport]
+    list_partitions: Callable[[JobRequest], tuple[Partition, ...]]
 
 
 def gcp_services(settings: Settings) -> Services:
@@ -53,18 +55,28 @@ def gcp_services(settings: Settings) -> Services:
 
             from duckless.adapters.cloud_run import CloudRunExecutor
 
-            return CloudRunExecutor(run_v2.JobsClient(), run_v2.ExecutionsClient(), settings)
+            return CloudRunExecutor(run_v2.JobsClient(), run_v2.ExecutionsClient(), settings, run_v2.TasksClient())
 
         # Order matters for lookups by id: Batch first, it holds most jobs.
         return RoutingExecutor({ExecutorKind.BATCH: batch, ExecutorKind.CLOUD_RUN: cloud_run})
 
     @cache
-    def artifact_store():
+    def storage_client():
         from google.cloud import storage
 
+        return storage.Client(project=settings.project)
+
+    @cache
+    def artifact_store():
         from duckless.adapters.gcs import GcsArtifactStore
 
-        return GcsArtifactStore(storage.Client(project=settings.project), settings.bucket)
+        return GcsArtifactStore(storage_client(), settings.bucket)
+
+    @cache
+    def object_lister():
+        from duckless.adapters.gcs import GcsObjectLister
+
+        return GcsObjectLister(storage_client())
 
     @cache
     def log_reader():
@@ -92,6 +104,7 @@ def gcp_services(settings: Settings) -> Services:
             nonce=lambda: uuid.uuid4().hex,
             platform_env={**lake_env(settings.lake), "DUCKLESS_CLI_VERSION": cli_version()},
             is_file=lambda path: Path(path).is_file(),
+            object_lister=object_lister(),
         ),
         size_job=lambda request: service.size_job(request, artifact_store=artifact_store()),
         get_job=lambda job_id: service.get_job(
@@ -104,9 +117,15 @@ def gcp_services(settings: Settings) -> Services:
             job_id, executor=executor(), log_reader=log_reader(), since=since
         ),
         cancel_job=lambda job_id: service.cancel_job(job_id, executor=executor()),
-        preflight=lambda machine, spot, local_ssd_count: service.preflight(
-            machine, spot=spot, local_ssd_count=local_ssd_count, quota_reader=quota_reader(), region=settings.region
+        preflight=lambda machine, spot, local_ssd_count, workers=1: service.preflight(
+            machine,
+            spot=spot,
+            local_ssd_count=local_ssd_count,
+            quota_reader=quota_reader(),
+            region=settings.region,
+            workers=workers,
         ),
+        list_partitions=lambda request: service.list_partitions(request, object_lister=object_lister()),
     )
 
 

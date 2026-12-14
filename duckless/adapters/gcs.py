@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from google.api_core.exceptions import Forbidden, NotFound
 from google.cloud import storage
 
 from duckless.core.code import check_code_size, is_shipped
@@ -15,6 +16,8 @@ from duckless.core.errors import InvalidJobError
 RUNS_PREFIX = "runs"
 METRICS_FILE = "metrics.json"
 CODE_FILE = "code.zip"
+PARTITIONS_FILE = "partitions.json"
+TASKS_DIR = "tasks"
 
 
 def run_object(job_id: str, name: str) -> str:
@@ -71,3 +74,29 @@ class GcsArtifactStore:
     def read_metrics(self, job_id: str) -> Mapping[str, Any] | None:
         blob = self._bucket.blob(run_object(job_id, METRICS_FILE))
         return parse_metrics(blob.download_as_text()) if blob.exists() else None
+
+    def upload_partitions(self, job_id: str, document: list[dict[str, Any]]) -> str:
+        blob = self._bucket.blob(run_object(job_id, PARTITIONS_FILE))
+        blob.upload_from_string(json.dumps(document), content_type="application/json")
+        return f"gs://{self._bucket.name}/{blob.name}"
+
+    def read_task_metrics(self, job_id: str) -> tuple[Mapping[str, Any], ...]:
+        blobs = self._bucket.client.list_blobs(self._bucket, prefix=run_object(job_id, f"{TASKS_DIR}/"))
+        parsed = (parse_metrics(blob.download_as_text()) for blob in blobs if blob.name.endswith(".json"))
+        return tuple(m for m in parsed if m)
+
+
+class GcsObjectLister:
+    """Lists with the caller's credentials: they need storage.objects.list on the data bucket."""
+
+    def __init__(self, client: storage.Client) -> None:
+        self._client = client
+
+    def objects(self, bucket: str, prefix: str):
+        try:
+            return [(blob.name, blob.size or 0) for blob in self._client.list_blobs(bucket, prefix=prefix)]
+        except (NotFound, Forbidden) as e:
+            raise InvalidJobError(
+                f"cannot list gs://{bucket}/{prefix} to find the partitions: {e.message}; your credentials "
+                "need storage.objects.list on that bucket (roles/storage.objectViewer)"
+            ) from e

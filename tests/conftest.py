@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from duckless.core.errors import InvalidJobError, JobNotFoundError
-from duckless.core.job import JobSpec, JobState, JobStatus, LogLine
+from duckless.core.job import JobSpec, JobState, JobStatus, LogLine, TaskCounts
 from duckless.core.quota import Quota
 
 NOW = datetime(2026, 10, 2, 9, 30, tzinfo=UTC)
@@ -18,6 +18,7 @@ class FakeExecutor:
     def __init__(self) -> None:
         self.submitted: dict[str, JobSpec] = {}
         self.states: dict[str, JobState] = {}
+        self.tasks: dict[str, TaskCounts] = {}
         self.cancelled: list[str] = []
 
     def submit(self, spec: JobSpec) -> JobStatus:
@@ -38,6 +39,7 @@ class FakeExecutor:
             created_at=NOW,
             billed_seconds=600.0 if self.states[job_id].is_terminal else None,
             local_ssd_gb=375 * spec.local_ssd_count,
+            tasks=self.tasks.get(job_id),
         )
 
     def cancel(self, job_id: str) -> None:
@@ -53,6 +55,8 @@ class FakeArtifactStore:
         self.uploads: dict[str, Path] = {}
         self.stage_uploads: list[tuple[str, Path, str]] = []
         self.code: dict[str, Path] = {}
+        self.partitions: dict[str, list[dict[str, Any]]] = {}
+        self.task_metrics: dict[str, tuple[Mapping[str, Any], ...]] = {}
         self.metrics: dict[str, Mapping[str, Any]] = {}
         self.reads: list[str] = []
 
@@ -73,6 +77,13 @@ class FakeArtifactStore:
     def read_metrics(self, job_id: str) -> Mapping[str, Any] | None:
         self.reads.append(job_id)
         return self.metrics.get(job_id)
+
+    def upload_partitions(self, job_id: str, document: list[dict[str, Any]]) -> str:
+        self.partitions[job_id] = document
+        return f"gs://work/runs/{job_id}/partitions.json"
+
+    def read_task_metrics(self, job_id: str) -> tuple[Mapping[str, Any], ...]:
+        return self.task_metrics.get(job_id, ())
 
     def run_ids(self, prefix: str) -> tuple[str, ...]:
         return tuple(job_id for job_id in self.metrics if job_id.startswith(prefix))

@@ -97,12 +97,17 @@ class Client:
         command: tuple[str, ...] | list[str] = (),
         max_run_seconds: int = 3 * 3600,
         name: str | None = None,
+        partitions: str | None = None,
+        partition_values: Sequence[str] = (),
+        workers: int | None = None,
     ) -> JobStatus:
         """Submits a job and returns at once: sources for the runner, or an image and a command.
 
         A source is a .sql / .py file or a Python module name (`my_project.jobs.score`); a list of
         them runs in order in one DuckDB session. `code` is a local directory put on the job's
         Python path (like PYTHONPATH); `image` a runner image with your project installed.
+        `partitions="gs://raw/events/date=*"` (or `partition_values=["FR", "DE"]`) runs them once per
+        partition, `workers` at a time (8 by default).
         `machine="auto"` sizes it from the memory its previous runs used (same name)."""
         single = source is None or isinstance(source, str | Path)
         request = JobRequest(
@@ -110,6 +115,9 @@ class Client:
             source=source if single else None,
             sources=() if single else tuple(source),
             code=Path(code) if code is not None else None,
+            partitions=partitions,
+            partition_values=tuple(partition_values),
+            workers=workers,
             image=image,
             command=tuple(command),
             spot=spot,
