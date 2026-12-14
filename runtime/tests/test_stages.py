@@ -184,6 +184,7 @@ class TestPartitions:
         )
         job = write(tmp_path / "job.sql", "SELECT '${PARTITION_DATE}' AS day;")
         (tmp_path / "tasks").mkdir()
+        monkeypatch.setattr("duckless_runtime.__main__.connect", duckdb.connect)  # no gcs extension needed
         monkeypatch.setenv("BATCH_TASK_INDEX", "1")
         monkeypatch.setenv("DUCKLESS_METRICS_URI", str(tmp_path / "metrics.json"))
 
