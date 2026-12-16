@@ -1,5 +1,5 @@
-"""Executor on Cloud Batch: one VM per job, deleted when the job ends; a fan-out job runs one task per
-partition on `parallelism` VMs, each VM taking the next task as it frees up."""
+"""Executor on Cloud Batch: one VM per job, deleted when the job ends; a fan-out job runs its tasks
+(groups of partitions) on `parallelism` VMs, each VM taking the next task as it frees up."""
 
 import re
 from collections.abc import Iterable
@@ -182,12 +182,13 @@ def task_counts(job: batch_v1.Job) -> TaskCounts | None:
     if total <= 1:
         return None
     counts = next((dict(group.counts) for group in job.status.task_groups.values()), {})
-    return TaskCounts(
-        total=total,
-        succeeded=counts.get("SUCCEEDED", 0),
-        failed=counts.get("FAILED", 0),
-        running=counts.get("RUNNING", 0) + counts.get("ASSIGNED", 0),
-    )
+    succeeded, failed = counts.get("SUCCEEDED", 0), counts.get("FAILED", 0)
+    if "RUNNING" in counts or "ASSIGNED" in counts:
+        running = counts.get("RUNNING", 0) + counts.get("ASSIGNED", 0)
+    else:  # left out of the counts (measured): what is neither waiting nor ended is running
+        waiting = counts.get("PENDING", 0) + counts.get("QUEUED", 0) + counts.get("SCHEDULED", 0)
+        running = max(total - succeeded - failed - waiting, 0) if counts else 0
+    return TaskCounts(total=total, succeeded=succeeded, failed=failed, running=running)
 
 
 def requested_at(events) -> datetime | None:

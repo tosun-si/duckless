@@ -1,10 +1,15 @@
-"""Fan-out: one job run once per partition, each partition a task of its own, `workers` at a time.
+"""Fan-out: one job run once per partition, the partitions spread over tasks, `workers` at a time.
 
 A partition is a GCS "directory" matched by a pattern (`gs://raw/events/date=*`) or a plain value
 (`--partition-values FR,DE`). The job's sources see it through PARTITION_* variables.
+
+A task runs a group of partitions one after the other: a Batch VM takes its next task only every
+~20 s (measured), so one task per small partition would spend most of the job waiting.
 """
 
 import fnmatch
+import heapq
+import math
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -14,8 +19,12 @@ from duckless.core.errors import InvalidJobError
 
 MAX_PARTITIONS = 1000
 DEFAULT_WORKERS = 8
+# Tasks per worker when partitions are grouped: enough for the VMs to even out, few enough that
+# the ~20 s between two tasks stays small next to the work.
+TASKS_PER_WORKER = 4
 _WILDCARD = re.compile(r"[*?\[]")
 _ENV_KEY = re.compile(r"[^A-Z0-9]+")
+_DIGITS = re.compile(r"(\d+)")
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,8 +69,14 @@ def match_partitions(pattern: PartitionPattern, objects: Iterable[tuple[str, int
             key = "/".join(levels[:depth])
             sizes[key] = sizes.get(key, 0) + size
     return tuple(
-        Partition(f"gs://{pattern.bucket}/{pattern.prefix}{name}", name, size) for name, size in sorted(sizes.items())
+        Partition(f"gs://{pattern.bucket}/{pattern.prefix}{name}", name, sizes[name])
+        for name in sorted(sizes, key=natural_key)
     )
+
+
+def natural_key(name: str) -> tuple:
+    """month=2 before month=10: digit runs compare as numbers."""
+    return tuple(int(part) if part.isdigit() else part for part in _DIGITS.split(name))
 
 
 def value_partitions(values: Sequence[str]) -> tuple[Partition, ...]:
@@ -86,6 +101,34 @@ def workers_for(requested: int | None, partition_count: int) -> int:
     return min(requested or DEFAULT_WORKERS, partition_count)
 
 
+def check_partitions_per_task(per_task: int | None) -> None:
+    if per_task is not None and per_task < 1:
+        raise InvalidJobError("--partitions-per-task must be at least 1")
+
+
+def task_groups(
+    partitions: Sequence[Partition], workers: int, per_task: int | None = None
+) -> tuple[tuple[int, ...], ...]:
+    """The partitions (indices) each task runs. One partition per task while that makes at most
+    TASKS_PER_WORKER tasks per worker; past that, workers x TASKS_PER_WORKER groups (or one group
+    per `per_task` partitions), filled largest partition first into the lightest group. The
+    heaviest group comes first: tasks start in order, so the longest ones start early."""
+    check_partitions_per_task(per_task)
+    count = len(partitions)
+    groups = math.ceil(count / per_task) if per_task else min(count, workers * TASKS_PER_WORKER)
+    if groups >= count:
+        return tuple((i,) for i in range(count))
+    sizes = [p.size_bytes or 0 for p in partitions]
+    members: list[list[int]] = [[] for _ in range(groups)]
+    lightest = [(0, 0, g) for g in range(groups)]  # (bytes, partitions, group)
+    for i in sorted(range(count), key=lambda i: (-sizes[i], i)):
+        load, n, g = heapq.heappop(lightest)
+        members[g].append(i)
+        heapq.heappush(lightest, (load + sizes[i], n + 1, g))
+    by_load = sorted(members, key=lambda m: (-sum(sizes[i] for i in m), min(m)))
+    return tuple(tuple(sorted(m)) for m in by_load)
+
+
 def hive_keys(name: str) -> tuple[tuple[str, str], ...]:
     """`country=FR/date=2026-12-01` -> (("COUNTRY", "FR"), ("DATE", "2026-12-01")); other levels skipped."""
     pairs = (level.partition("=") for level in name.split("/"))
@@ -102,19 +145,24 @@ def partition_env(partition: Partition, index: int, total: int) -> dict[str, str
     }
 
 
-def partitions_document(partitions: Sequence[Partition]) -> list[dict[str, Any]]:
-    """What the runner reads: task i runs partition i, with these variables."""
-    return [
-        {"name": p.name, "uri": p.uri, "env": partition_env(p, i, len(partitions))} for i, p in enumerate(partitions)
-    ]
+def partitions_document(partitions: Sequence[Partition], groups: Sequence[Sequence[int]]) -> dict[str, Any]:
+    """What the runner reads: task i runs the partitions listed in tasks[i], each with its variables."""
+    return {
+        "partitions": [
+            {"name": p.name, "uri": p.uri, "env": partition_env(p, i, len(partitions))}
+            for i, p in enumerate(partitions)
+        ],
+        "tasks": [list(group) for group in groups],
+    }
 
 
-def combine_task_metrics(tasks: Sequence[Mapping[str, Any]], partition_count: int) -> Mapping[str, Any] | None:
-    """One view of a fan-out job from its tasks' metrics: failed if any partition failed or left no
-    metrics, the largest peak (what one worker needs), the longest partition."""
-    if not tasks:
+def combine_partition_metrics(partitions: Sequence[Mapping[str, Any]]) -> Mapping[str, Any] | None:
+    """One view of a fan-out job from its partitions' metrics: failed if any partition failed or left
+    no metrics, the largest peak (what one worker needs), the longest partition."""
+    if not partitions:
         return None
-    ordered = sorted(tasks, key=lambda t: t.get("task_index", 0))
+    ordered = sorted(partitions, key=lambda t: t.get("partition_index", 0))
+    partition_count = max(int(t.get("partition_count") or 0) for t in ordered) or len(ordered)
     failed = [t for t in ordered if t.get("status") != "succeeded"]
     missing = partition_count - len(ordered)
     errors = [f"partition {t.get('partition')}: {t.get('error')}" for t in failed]
@@ -134,7 +182,8 @@ def combine_task_metrics(tasks: Sequence[Mapping[str, Any]], partition_count: in
         "bigquery_writes": [w for t in ordered for w in t.get("bigquery_writes") or ()],
         "partitions": [
             {
-                "index": t.get("task_index"),
+                "index": t.get("partition_index"),
+                "task": t.get("task_index"),
                 "partition": t.get("partition"),
                 "status": t.get("status"),
                 "seconds": t.get("seconds"),

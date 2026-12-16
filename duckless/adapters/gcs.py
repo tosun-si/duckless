@@ -17,7 +17,7 @@ RUNS_PREFIX = "runs"
 METRICS_FILE = "metrics.json"
 CODE_FILE = "code.zip"
 PARTITIONS_FILE = "partitions.json"
-TASKS_DIR = "tasks"
+PARTITION_METRICS_DIR = "partitions"  # runs/<id>/partitions/<index>.json, written by the runner
 
 
 def run_object(job_id: str, name: str) -> str:
@@ -75,13 +75,13 @@ class GcsArtifactStore:
         blob = self._bucket.blob(run_object(job_id, METRICS_FILE))
         return parse_metrics(blob.download_as_text()) if blob.exists() else None
 
-    def upload_partitions(self, job_id: str, document: list[dict[str, Any]]) -> str:
+    def upload_partitions(self, job_id: str, document: Mapping[str, Any]) -> str:
         blob = self._bucket.blob(run_object(job_id, PARTITIONS_FILE))
         blob.upload_from_string(json.dumps(document), content_type="application/json")
         return f"gs://{self._bucket.name}/{blob.name}"
 
-    def read_task_metrics(self, job_id: str) -> tuple[Mapping[str, Any], ...]:
-        blobs = self._bucket.client.list_blobs(self._bucket, prefix=run_object(job_id, f"{TASKS_DIR}/"))
+    def read_partition_metrics(self, job_id: str) -> tuple[Mapping[str, Any], ...]:
+        blobs = self._bucket.client.list_blobs(self._bucket, prefix=run_object(job_id, f"{PARTITION_METRICS_DIR}/"))
         parsed = (parse_metrics(blob.download_as_text()) for blob in blobs if blob.name.endswith(".json"))
         return tuple(m for m in parsed if m)
 

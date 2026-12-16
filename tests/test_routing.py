@@ -139,6 +139,9 @@ class TestCloudRunAdapter:
             ({"task_count": 1, "succeeded_count": 1}, JobState.SUCCEEDED),
             ({"task_count": 1, "failed_count": 1}, JobState.FAILED),
             ({"task_count": 1, "cancelled_count": 1}, JobState.CANCELLED),
+            ({"task_count": 3, "succeeded_count": 1}, JobState.RUNNING),  # between two tasks
+            ({"task_count": 3, "failed_count": 1, "running_count": 1}, JobState.RUNNING),
+            ({"task_count": 3, "succeeded_count": 2, "failed_count": 1}, JobState.FAILED),
         ],
     )
     def test_given_execution_counts_when_mapping_then_job_state(self, counts: dict | None, state: JobState) -> None:

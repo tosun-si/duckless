@@ -15,11 +15,13 @@ from duckless.core.errors import DucklessError
 from duckless.core.fanout import (
     Partition,
     check_partitions,
-    combine_task_metrics,
+    combine_partition_metrics,
     match_partitions,
     parse_pattern,
     partitions_document,
+    task_groups,
     value_partitions,
+    workers_for,
 )
 from duckless.core.infra import (
     BOOTSTRAP_APIS,
@@ -90,19 +92,19 @@ def run_job(
     # Everything that can be rejected is rejected before the upload.
     job_stages(request, is_file)  # a bad source fails before listing a bucket
     partitions = list_partitions(request, object_lister=object_lister) if is_fan_out(request) else ()
+    groups = task_groups(partitions, workers_for(request.workers, len(partitions)), request.partitions_per_task)
     draft = plan_job(
         request,
         default_image=default_image,
         now=clock(),
         nonce=nonce(),
         is_file=is_file,
-        partition_count=len(partitions),
+        task_count=len(groups),
     )
     uploaded = _upload(draft, request, job_stages(request, is_file), artifact_store)
     if partitions:
-        uploaded = replace(
-            uploaded, partitions_uri=artifact_store.upload_partitions(draft.job_id, partitions_document(partitions))
-        )
+        document = partitions_document(partitions, groups)
+        uploaded = replace(uploaded, partitions_uri=artifact_store.upload_partitions(draft.job_id, document))
     run_facts = {"DUCKLESS_IMAGE_REF": draft.image}  # recorded in the job's metrics
     env = merged_env(request.env, {**(platform_env or {}), **run_facts, **artifact_store.runner_env(draft.job_id)})
     return executor.submit(replace(uploaded, env=env))
@@ -143,13 +145,10 @@ def list_partitions(request: JobRequest, *, object_lister: ObjectLister | None) 
     return partitions
 
 
-def _metrics(job_id: str, store: ArtifactStore, partition_count: int | None = None) -> Mapping | None:
-    """The runner's metrics; for a fan-out job, its tasks' metrics combined."""
+def _metrics(job_id: str, store: ArtifactStore) -> Mapping | None:
+    """The runner's metrics; for a fan-out job, its partitions' metrics combined."""
     metrics = store.read_metrics(job_id)
-    if metrics is not None or partition_count == 1:
-        return metrics
-    tasks = store.read_task_metrics(job_id)
-    return combine_task_metrics(tasks, partition_count or len(tasks))
+    return metrics if metrics is not None else combine_partition_metrics(store.read_partition_metrics(job_id))
 
 
 def size_job(request: JobRequest, *, artifact_store: ArtifactStore) -> Sizing:
@@ -177,8 +176,7 @@ def get_job(
     if not status.state.is_terminal:
         return JobReport(status)
     cost = job_cost(status, region, prices()) if prices is not None else None
-    partition_count = status.tasks.total if status.tasks else 1
-    return JobReport(status, _metrics(job_id, artifact_store, partition_count), cost)
+    return JobReport(status, _metrics(job_id, artifact_store), cost)
 
 
 def list_jobs(

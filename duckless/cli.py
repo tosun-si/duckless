@@ -12,7 +12,7 @@ import typer
 
 from duckless.core.cost import CostEstimate
 from duckless.core.errors import DucklessError
-from duckless.core.fanout import Partition, workers_for
+from duckless.core.fanout import Partition, task_groups, workers_for
 from duckless.core.infra import (
     InfraRequest,
     InfraStatus,
@@ -82,7 +82,7 @@ def report_lines(report: JobReport) -> list[str]:
         f"{status.job_id}  {status.state}",
         f"  {status.executor.value} · {status.machine}{' (spot)' if status.spot else ''}  run {run}",
     ]
-    tasks = [f"  partitions: {progress(status.tasks)}"] if status.tasks else []
+    tasks = [f"  tasks: {progress(status.tasks)}"] if status.tasks else []
     events = [f"  {e.at:%H:%M:%S}  {e.description}" for e in status.events]
     return head + tasks + cost_lines(report.cost) + events + metrics_lines(report.metrics)
 
@@ -106,15 +106,16 @@ def partition_lines(metrics: Mapping[str, Any], limit: int = 50) -> list[str]:
     return [line(p) for p in rows[:limit]] + more
 
 
-def plan_lines(partitions: tuple[Partition, ...], workers: int) -> list[str]:
+def plan_lines(partitions: tuple[Partition, ...], groups: tuple[tuple[int, ...], ...], workers: int) -> list[str]:
     sizes = [p.size_bytes for p in partitions if p.size_bytes is not None]
     total = f", {sum(sizes) / 1024**3:.2f} GB" if sizes else ""
-    head = f"{len(partitions)} partition(s){total}, {min(workers, len(partitions))} at a time"
+    head = f"{len(partitions)} partition(s){total} in {len(groups)} task(s), {min(workers, len(groups))} at a time"
+    task_of = {i: t for t, group in enumerate(groups) for i in group}
 
     def size(p: Partition) -> str:
         return f"  {p.size_bytes / 1024**2:>10.1f} MB" if p.size_bytes is not None else ""
 
-    return [head, *(f"  {p.name}{size(p)}" for p in partitions)]
+    return [head, *(f"  {p.name}{size(p)}  task {task_of[i]}" for i, p in enumerate(partitions))]
 
 
 def cost_lines(cost: CostEstimate | None) -> list[str]:
@@ -509,7 +510,16 @@ def run(
         str | None, typer.Option("--partition-values", help="Run once per value instead: FR,DE,IT")
     ] = None,
     workers: Annotated[
-        int | None, typer.Option("--workers", min=1, help="Partitions run at a time (default: 8)")
+        int | None, typer.Option("--workers", min=1, help="Machines running partitions at a time (default: 8)")
+    ] = None,
+    partitions_per_task: Annotated[
+        int | None,
+        typer.Option(
+            "--partitions-per-task",
+            min=1,
+            help="Partitions a task runs one after the other (default: grouped into 4 tasks per worker when "
+            "there are more; 1 for long partitions)",
+        ),
     ] = None,
     plan_only: Annotated[
         bool, typer.Option("--plan-only", help="List the partitions and stop, without running anything")
@@ -531,8 +541,8 @@ def run(
     in one DuckDB session: tables created by a stage are there for the next ones (TEMP tables
     excepted); the first failure stops the job.
 
-    `--partitions 'gs://raw/events/date=*' --workers 8` runs them once per partition, each on a
-    machine of its own, 8 at a time; a failed partition does not stop the others."""
+    `--partitions 'gs://raw/events/date=*' --workers 8` runs them once per partition, 8 machines at a
+    time, each partition in a DuckDB session of its own; a failed partition does not stop the others."""
     request = JobRequest(
         machine=machine,
         sources=tuple(sources),
@@ -541,6 +551,7 @@ def run(
         partitions=partitions,
         partition_values=tuple((partition_values or "").split(",")) if partition_values else (),
         workers=workers,
+        partitions_per_task=partitions_per_task,
         spot=spot,
         local_ssd_count=local_ssd,
         env=parse_env(env),
@@ -557,7 +568,12 @@ def run(
         except DucklessError as e:
             typer.echo(f"error: {e}", err=True)
             raise typer.Exit(2) from e
-        _echo(plan_lines(found, workers_for(workers, len(found))))
+        try:
+            groups = task_groups(found, workers_for(workers, len(found)), partitions_per_task)
+        except DucklessError as e:
+            typer.echo(f"error: {e}", err=True)
+            raise typer.Exit(2) from e
+        _echo(plan_lines(found, groups, workers_for(workers, len(found))))
         return
     _submit(cli, request, wait)
 

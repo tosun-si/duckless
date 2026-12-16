@@ -1,4 +1,4 @@
-"""Fan-out: partitions found, one task each, `workers` at a time; status, metrics and cost of N tasks."""
+"""Fan-out: partitions found, grouped into tasks, `workers` at a time; status, metrics and cost of N tasks."""
 
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -12,14 +12,18 @@ from duckless.adapters import batch, cloud_run
 from duckless.core.errors import InvalidJobError
 from duckless.core.fanout import (
     MAX_PARTITIONS,
+    TASKS_PER_WORKER,
     Partition,
     PartitionPattern,
     check_partitions,
-    combine_task_metrics,
+    combine_partition_metrics,
     hive_keys,
     match_partitions,
+    natural_key,
     parse_pattern,
     partition_env,
+    partitions_document,
+    task_groups,
     value_partitions,
     workers_for,
 )
@@ -120,10 +124,78 @@ class TestPartitions:
         assert workers_for(requested, count) == workers
 
 
+class TestTaskGroups:
+    def sized(self, *sizes: int) -> list[Partition]:
+        return [Partition(f"gs://b/d={i}", f"d={i}", size) for i, size in enumerate(sizes)]
+
+    def test_given_few_partitions_when_grouping_then_one_partition_per_task(self) -> None:
+        # when / then: 8 workers x 4 tasks is more than 20 partitions
+        assert task_groups(self.sized(*[1] * 20), 8) == tuple((i,) for i in range(20))
+
+    def test_given_many_partitions_when_grouping_then_four_tasks_per_worker_balanced_by_size(self) -> None:
+        # given: one large partition and 9 small ones, 1 worker
+        partitions = self.sized(90, *[10] * 9)
+
+        # when
+        groups = task_groups(partitions, 1)
+
+        # then: the large one alone, the heaviest group first, every partition once
+        assert len(groups) == TASKS_PER_WORKER and groups[0] == (0,)
+        assert sorted(i for g in groups for i in g) == list(range(10))
+        loads = [sum(partitions[i].size_bytes for i in g) for g in groups]
+        assert loads == sorted(loads, reverse=True) and loads[1:] == [30, 30, 30]
+
+    def test_given_values_without_size_when_grouping_then_spread_evenly(self) -> None:
+        # when
+        groups = task_groups(value_partitions([str(i) for i in range(10)]), 1)
+
+        # then
+        assert sorted(len(g) for g in groups) == [2, 2, 3, 3]
+
+    @pytest.mark.parametrize(("per_task", "tasks"), [(1, 10), (3, 4), (10, 1), (50, 1)])
+    def test_given_partitions_per_task_when_grouping_then_that_many_tasks(self, per_task: int, tasks: int) -> None:
+        # when / then
+        assert len(task_groups(self.sized(*[1] * 10), 8, per_task)) == tasks
+
+    def test_given_zero_partitions_per_task_when_grouping_then_refused(self) -> None:
+        # when / then
+        with pytest.raises(InvalidJobError, match="at least 1"):
+            task_groups(self.sized(1, 1), 1, 0)
+
+    def test_given_groups_when_building_the_document_then_partitions_and_the_tasks_running_them(self) -> None:
+        # when
+        document = partitions_document(self.sized(1, 2, 3), ((2,), (0, 1)))
+
+        # then
+        assert [p["name"] for p in document["partitions"]] == ["d=0", "d=1", "d=2"]
+        assert document["partitions"][2]["env"]["PARTITION_INDEX"] == "2"
+        assert document["tasks"] == [[2], [0, 1]]
+
+    def test_given_numbered_names_when_sorting_then_natural_order(self) -> None:
+        # given
+        objects = [(f"raw/year=2026/month={m}/part.parquet", 1) for m in (10, 2, 1)]
+
+        # when
+        names = [p.name for p in match_partitions(parse_pattern("gs://b/raw/year=*/month=*"), objects)]
+
+        # then
+        assert names == ["year=2026/month=1", "year=2026/month=2", "year=2026/month=10"]
+        assert natural_key("m=9") < natural_key("m=10")
+
+
+class TestFanOutOptions:
+    @pytest.mark.parametrize("options", [{"workers": 4}, {"partitions_per_task": 2}])
+    def test_given_fan_out_options_without_partitions_when_planning_then_refused(self, options: dict) -> None:
+        # when / then
+        with pytest.raises(InvalidJobError, match="go with --partitions"):
+            plan_job(JobRequest(machine="n2-highmem-16", source="daily.sql", **options),
+                     default_image="img", now=NOW, nonce="abcd", is_file=lambda p: True)  # fmt: skip
+
+
 class TestPlan:
     def plan(self, request: JobRequest, partitions: int) -> JobSpec:
         return plan_job(
-            request, default_image="img", now=NOW, nonce="abcd", is_file=lambda p: True, partition_count=partitions
+            request, default_image="img", now=NOW, nonce="abcd", is_file=lambda p: True, task_count=partitions
         )
 
     def test_given_partitions_when_planning_then_a_task_each_and_the_stages_form(self) -> None:
@@ -217,8 +289,38 @@ class TestRunFanOut:
         assert (spec.task_count, spec.parallelism) == (2, 2)
         assert spec.runner_args[:3] == ("stages", "--partitions", f"gs://work/runs/{status.job_id}/partitions.json")
         document = artifact_store.partitions[status.job_id]
-        assert [d["name"] for d in document] == ["date=2026-12-01", "date=2026-12-02"]
-        assert document[1]["env"]["PARTITION_DATE"] == "2026-12-02"
+        assert [d["name"] for d in document["partitions"]] == ["date=2026-12-01", "date=2026-12-02"]
+        assert document["partitions"][1]["env"]["PARTITION_DATE"] == "2026-12-02"
+        assert document["tasks"] == [[0], [1]]
+
+    def test_given_more_partitions_than_tasks_per_worker_when_running_then_grouped_into_tasks(
+        self, run, executor: FakeExecutor, artifact_store: FakeArtifactStore, sql_file: Path
+    ) -> None:
+        # given: 80 monthly partitions, 2 workers
+        months = [f"m={m}" for m in range(80)]
+
+        # when
+        status = run(JobRequest(machine="n2-highmem-16", source=sql_file, partition_values=tuple(months), workers=2))
+
+        # then: 2 workers x 4 tasks, 10 partitions each
+        spec = executor.submitted[status.job_id]
+        assert (spec.task_count, spec.parallelism) == (2 * TASKS_PER_WORKER, 2)
+        tasks = artifact_store.partitions[status.job_id]["tasks"]
+        assert sorted(i for task in tasks for i in task) == list(range(80))
+        assert {len(task) for task in tasks} == {10}
+
+    def test_given_partitions_per_task_when_running_then_that_many_in_each_task(
+        self, run, executor: FakeExecutor, sql_file: Path
+    ) -> None:
+        # when
+        status = run(
+            JobRequest(
+                machine="n2-highmem-16", source=sql_file, partition_values=("a", "b", "c"), partitions_per_task=1
+            )
+        )
+
+        # then
+        assert executor.submitted[status.job_id].task_count == 3
 
     def test_given_a_pattern_matching_nothing_when_running_then_refused_before_any_upload(
         self, run, executor: FakeExecutor, artifact_store: FakeArtifactStore, sql_file: Path
@@ -239,14 +341,15 @@ class TestRunFanOut:
         assert lister.listed == [] and executor.submitted[status.job_id].task_count == 2
 
 
-class TestTaskMetrics:
+class TestPartitionMetrics:
     def task(self, index: int, status: str = "succeeded", rss: float = 1.0, **extra) -> dict:
-        return {"task_index": index, "partition": f"d={index}", "status": status, "seconds": 10 + index,
+        return {"partition_index": index, "task_index": 0, "partition": f"d={index}", "status": status,
+                "seconds": 10 + index,
                 "peak_rss_gb": rss, "peak_spill_gb": 0.0, "settings": {"memory_limit_gb": 100}, **extra}  # fmt: skip
 
     def test_given_tasks_when_combining_then_the_largest_peak_and_the_longest_partition(self) -> None:
         # when
-        combined = combine_task_metrics([self.task(1, rss=3.0), self.task(0, rss=1.0)], 2)
+        combined = combine_partition_metrics([self.task(1, rss=3.0), self.task(0, rss=1.0)])
 
         # then
         assert combined["status"] == "succeeded" and combined["peak_rss_gb"] == 3.0 and combined["seconds"] == 11
@@ -254,7 +357,7 @@ class TestTaskMetrics:
 
     def test_given_a_failed_and_a_missing_partition_when_combining_then_failed_naming_them(self) -> None:
         # when
-        combined = combine_task_metrics([self.task(0), self.task(1, "failed", error="Boom")], 3)
+        combined = combine_partition_metrics([self.task(0, partition_count=3), self.task(1, "failed", error="Boom")])
 
         # then
         assert combined["status"] == "failed"
@@ -267,7 +370,7 @@ class TestTaskMetrics:
         status = run(JobRequest(machine="n2-highmem-16", source=sql_file, partition_values=("a", "b")))
         executor.states[status.job_id] = JobState.SUCCEEDED
         executor.tasks[status.job_id] = TaskCounts(2, succeeded=2)
-        artifact_store.task_metrics[status.job_id] = (self.task(0), self.task(1, rss=2.0))
+        artifact_store.partition_metrics[status.job_id] = (self.task(0), self.task(1, rss=2.0))
 
         # when
         report = service.get_job(status.job_id, executor=executor, artifact_store=artifact_store)
@@ -304,6 +407,18 @@ class TestBatchTasks:
         job = batch.build_job(self.spec(), SETTINGS)
         job.status.task_groups["group0"] = batch_v1.JobStatus.TaskGroupStatus(
             counts={"SUCCEEDED": 30, "FAILED": 1, "RUNNING": 8}
+        )
+
+        # when / then
+        assert batch.task_counts(job) == TaskCounts(40, succeeded=30, failed=1, running=8)
+
+    def test_given_counts_without_running_when_mapping_then_running_is_what_is_neither_waiting_nor_ended(
+        self,
+    ) -> None:
+        # given: Batch left RUNNING out of the counts
+        job = batch.build_job(self.spec(), SETTINGS)
+        job.status.task_groups["group0"] = batch_v1.JobStatus.TaskGroupStatus(
+            counts={"SUCCEEDED": 30, "FAILED": 1, "PENDING": 1}
         )
 
         # when / then
