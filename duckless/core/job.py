@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from duckless.core.errors import InvalidJobError
-from duckless.core.fanout import workers_for
+from duckless.core.fanout import check_partitions_per_task, workers_for
 from duckless.core.machine import MachineType, resolve_machine, validate_local_ssd_count
 from duckless.core.routing import CloudRunShape, ExecutorKind, Placement, choose_executor, cloud_run_shape
 
@@ -81,10 +81,11 @@ class JobRequest:
     sources: tuple[Path | str, ...] = ()
     code: Path | None = None
     image: str | None = None
-    # Fan-out: run once per partition, a task each, `workers` at a time.
+    # Fan-out: run once per partition, `workers` at a time; small partitions are grouped into tasks.
     partitions: str | None = None  # gs://bucket/path/key=*
     partition_values: tuple[str, ...] = ()
     workers: int | None = None
+    partitions_per_task: int | None = None  # None = grouped automatically (fanout.task_groups)
     command: tuple[str, ...] = ()
     spot: bool = False
     local_ssd_count: int | None = None  # None = smallest count the machine accepts
@@ -111,7 +112,7 @@ class JobSpec:
     executor: ExecutorKind = ExecutorKind.BATCH
     stages: tuple[str, ...] = ()  # runner args of a STAGES job, `kind:where`
     code_uri: str | None = None
-    task_count: int = 1  # one task per partition for a fan-out job
+    task_count: int = 1  # a fan-out job: one task per group of partitions
     parallelism: int = 1
     partitions_uri: str | None = None
 
@@ -159,7 +160,7 @@ class JobEvent:
 
 @dataclass(frozen=True, slots=True)
 class TaskCounts:
-    """Tasks of a fan-out job (one per partition) by state."""
+    """Tasks of a fan-out job (each a group of partitions) by state."""
 
     total: int
     succeeded: int = 0
@@ -187,7 +188,7 @@ class JobStatus:
     billed_seconds: float | None = None
     local_ssd_gb: int = 0
     cloud_run_shape: CloudRunShape | None = None
-    tasks: TaskCounts | None = None  # a fan-out job's partitions; None for a job of one task
+    tasks: TaskCounts | None = None  # a fan-out job's tasks; None for a job of one task
 
 
 @dataclass(frozen=True, slots=True)
@@ -281,6 +282,9 @@ def job_kind(request: JobRequest, stages: tuple[Stage, ...]) -> JobKind:
         raise InvalidJobError("give either sources or a command, not both")
     if request.partitions and request.partition_values:
         raise InvalidJobError("give --partitions or --partition-values, not both")
+    if (request.workers or request.partitions_per_task) and not is_fan_out(request):
+        raise InvalidJobError("--workers and --partitions-per-task go with --partitions or --partition-values")
+    check_partitions_per_task(request.partitions_per_task)
     if request.command:
         if request.code:
             raise InvalidJobError("--code goes with sources; a command job brings its code in its image")
@@ -323,13 +327,13 @@ def plan_job(
     now: datetime,
     nonce: str,
     is_file: Callable[[str], bool],
-    partition_count: int = 0,
+    task_count: int = 0,
 ) -> JobSpec:
     """Validated spec, before the sources are uploaded (their URIs are placeholders until then).
-    A fan-out job gets one task per partition (`partition_count`), `workers` running at a time."""
+    A fan-out job runs `task_count` tasks (groups of partitions), `workers` at a time."""
     stages = job_stages(request, is_file)
     kind = job_kind(request, stages)
-    task_count = partition_count if is_fan_out(request) else 1
+    task_count = task_count if is_fan_out(request) else 1
     if is_fan_out(request) and task_count < 1:
         raise InvalidJobError("a fan-out job needs at least one partition")
     parallelism = workers_for(request.workers, task_count) if is_fan_out(request) else 1

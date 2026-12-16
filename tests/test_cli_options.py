@@ -141,8 +141,35 @@ class TestFanOutOptions:
         # then
         assert result.exit_code == 0, result.output
         assert requests[0].partitions == "gs://b/d=*" and requests[0].workers == 4
-        assert result.output.splitlines()[0] == "2 partition(s), 0.00 GB, 2 at a time"
+        assert result.output.splitlines()[0] == "2 partition(s), 0.00 GB in 2 task(s), 2 at a time"
         assert "d=1" in result.output and "3.0 MB" in result.output
+
+    def test_given_partitions_per_task_when_planning_then_grouped_and_passed_on(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # given
+        from duckless.core.fanout import Partition
+
+        requests = []
+
+        class Services:
+            def list_partitions(self, request):
+                requests.append(request)
+                return tuple(Partition(f"gs://b/d={i}", f"d={i}", 1024) for i in range(5))
+
+        monkeypatch.setattr(cli, "gcp_services", lambda settings: Services())
+
+        # when
+        result = CliRunner().invoke(
+            cli.app,
+            ["run", "daily.sql", "--partitions", "gs://b/d=*", "--partitions-per-task", "2", "--plan-only"],
+            env={**ENV, "DUCKLESS_PROJECT": "p"},
+        )
+
+        # then
+        assert result.exit_code == 0, result.output
+        assert requests[0].partitions_per_task == 2
+        assert result.output.splitlines()[0] == "5 partition(s), 0.00 GB in 3 task(s), 3 at a time"
 
 
 class TestFanOutRendering:

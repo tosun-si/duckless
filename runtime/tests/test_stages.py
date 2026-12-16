@@ -7,7 +7,18 @@ from pathlib import Path
 import duckdb
 import pytest
 from duckless_runtime import connect, share_session
-from duckless_runtime.__main__ import main, parse_stage, parse_stages_args, run_stages, task_index, task_metrics_uri
+from duckless_runtime.__main__ import (
+    main,
+    parse_stage,
+    parse_stages_args,
+    partition_metrics_uri,
+    prepare_code,
+    run_stages,
+    stage_label,
+    task_index,
+    task_partitions,
+    vm_hwm_bytes,
+)
 
 
 @pytest.fixture
@@ -81,7 +92,8 @@ class TestRunStages:
         publish = write(tmp_path / "publish.sql", "SELECT sum(x) FROM doubled;")
 
         # when
-        outcome = run_stages(session, (("sql", prepare), ("mod", "ducks_shop.jobs.score"), ("sql", publish)), code)
+        stages = (("sql", prepare), ("mod", "ducks_shop.jobs.score"), ("sql", publish))
+        outcome = run_stages(session, stages, *prepare_code(session, code))
 
         # then
         assert outcome["status"] == "succeeded"
@@ -98,11 +110,11 @@ class TestRunStages:
         never = write(tmp_path / "never.sql", "CREATE TABLE never AS SELECT 1;")
 
         # when
-        outcome = run_stages(session, (("sql", ok), ("py", broken), ("sql", never)), None)
+        outcome = run_stages(session, (("sql", ok), ("py", broken), ("sql", never)))
 
         # then
         assert outcome["status"] == "failed"
-        assert outcome["error"] == f"stage 2 ({broken}): ValueError: bad rows"
+        assert outcome["error"] == "stage 2 (broken.py): ValueError: bad rows"
         assert [s["index"] for s in outcome["stages"]] == [1, 2]
         assert not session.sql("SELECT * FROM duckdb_tables() WHERE table_name = 'never'").fetchall()
 
@@ -114,7 +126,7 @@ class TestRunStages:
         job = write(tmp_path / "job.py", f"import sys\nsys.exit({code})\n")
 
         # when
-        outcome = run_stages(session, (("py", job),), None)
+        outcome = run_stages(session, (("py", job),))
 
         # then
         assert outcome["status"] == status
@@ -123,7 +135,7 @@ class TestRunStages:
         self, session: duckdb.DuckDBPyConnection
     ) -> None:
         # when
-        outcome = run_stages(session, (("mod", "no_such_project.job"),), None)
+        outcome = run_stages(session, (("mod", "no_such_project.job"),))
 
         # then
         assert outcome["status"] == "failed" and "No module named 'no_such_project'" in outcome["error"]
@@ -165,25 +177,54 @@ class TestPartitions:
         # when / then
         assert task_index(env) == index
 
-    def test_given_the_job_metrics_uri_when_a_task_writes_then_one_file_per_partition(self) -> None:
+    def test_given_the_job_metrics_uri_when_a_partition_ends_then_a_file_of_its_own(self) -> None:
         # when / then
-        assert task_metrics_uri("gs://w/runs/dl-x/metrics.json", 12) == "gs://w/runs/dl-x/tasks/0012.json"
+        assert partition_metrics_uri("gs://w/runs/dl-x/metrics.json", 12) == "gs://w/runs/dl-x/partitions/0012.json"
 
-    def test_given_a_task_index_when_running_then_its_partition_variables_and_its_own_metrics(
+    def test_given_the_document_when_reading_a_task_then_its_partitions_with_their_index(self) -> None:
+        # given
+        document = {"partitions": [{"name": "a"}, {"name": "b"}, {"name": "c"}], "tasks": [[0, 2], [1]]}
+
+        # when / then
+        assert task_partitions(document, 0) == ((0, {"name": "a"}), (2, {"name": "c"}))
+
+    @pytest.mark.parametrize(
+        ("where", "label"),
+        [
+            ("gs://w/runs/dl-x/stages/02-daily.sql", "daily.sql"),
+            ("gs://w/runs/dl-x/stages/01-01-prepare.sql", "01-prepare.sql"),
+            ("/tmp/jobs/daily.sql", "daily.sql"),
+            ("shop.jobs.score", "shop.jobs.score"),
+        ],
+    )
+    def test_given_a_stage_source_when_naming_it_then_the_file_the_user_gave(self, where: str, label: str) -> None:
+        # when / then
+        assert stage_label(where) == label
+
+    def test_given_proc_status_when_reading_the_peak_then_vm_hwm_in_bytes(self) -> None:
+        # when / then
+        assert vm_hwm_bytes("VmPeak:\t 900 kB\nVmHWM:\t    2048 kB\nVmRSS:\t 1024 kB\n") == 2048 * 1024
+        assert vm_hwm_bytes("Name:\tpython\n") is None
+
+    def partitions(self, tmp_path: Path, values: list[str], tasks: list[list[int]]) -> Path:
+        path = tmp_path / "partitions.json"
+        entries = [
+            {"name": f"v={v}", "uri": f"gs://raw/v={v}", "env": {"PARTITION_NAME": f"v={v}", "PARTITION_V": v}}
+            for v in values
+        ]
+        path.write_text(json.dumps({"partitions": entries, "tasks": tasks}))
+        (tmp_path / "partitions").mkdir()
+        return path
+
+    def metrics(self, tmp_path: Path, index: int) -> dict:
+        return json.loads((tmp_path / "partitions" / f"{index:04d}.json").read_text().splitlines()[0])
+
+    def test_given_a_task_of_several_partitions_when_one_fails_then_the_others_run_and_the_task_fails(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clean_env
     ) -> None:
-        # given: two partitions, this task is the second
-        partitions = tmp_path / "partitions.json"
-        partitions.write_text(
-            json.dumps(
-                [
-                    {"name": n, "uri": f"gs://raw/{n}", "env": {"PARTITION_NAME": n, "PARTITION_DATE": n[5:]}}
-                    for n in ("date=2026-12-01", "date=2026-12-02")
-                ]
-            )
-        )
-        job = write(tmp_path / "job.sql", "SELECT '${PARTITION_DATE}' AS day;")
-        (tmp_path / "tasks").mkdir()
+        # given: task 1 runs partitions 1, 2 and 3; partition 2 is not a number
+        partitions = self.partitions(tmp_path, ["1", "2", "x", "4"], [[0], [1, 2, 3]])
+        job = write(tmp_path / "job.sql", "CREATE TABLE t AS SELECT CAST('${PARTITION_V}' AS INTEGER) AS v;")
         monkeypatch.setattr("duckless_runtime.__main__.connect", duckdb.connect)  # no gcs extension needed
         monkeypatch.setenv("BATCH_TASK_INDEX", "1")
         monkeypatch.setenv("DUCKLESS_METRICS_URI", str(tmp_path / "metrics.json"))
@@ -191,8 +232,29 @@ class TestPartitions:
         # when
         code = main(["runner", "stages", "--partitions", str(partitions), f"sql:{job}"])
 
+        # then: CREATE TABLE t in each partition works, so each ran in a session of its own
+        assert code == 1 and not (tmp_path / "metrics.json").exists()
+        assert [self.metrics(tmp_path, i)["status"] for i in (1, 2, 3)] == ["succeeded", "failed", "succeeded"]
+        second = self.metrics(tmp_path, 1)
+        assert (second["task_index"], second["partition"], second["partition_count"]) == (1, "v=2", 4)
+        assert "Conversion Error" in self.metrics(tmp_path, 2)["error"]
+        assert not (tmp_path / "partitions" / "0000.json").exists()
+
+    def test_given_a_retried_task_when_running_then_the_partitions_done_before_are_skipped(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clean_env
+    ) -> None:
+        # given: partition 0 succeeded in the attempt a Spot preemption stopped
+        partitions = self.partitions(tmp_path, ["1", "2"], [[0, 1]])
+        (tmp_path / "partitions" / "0000.json").write_text(json.dumps({"status": "succeeded", "marker": "before"}))
+        job = write(tmp_path / "job.sql", "SELECT ${PARTITION_V} AS v;")
+        monkeypatch.setattr("duckless_runtime.__main__.connect", duckdb.connect)
+        monkeypatch.setenv("BATCH_TASK_RETRY_ATTEMPT", "1")
+        monkeypatch.setenv("DUCKLESS_METRICS_URI", str(tmp_path / "metrics.json"))
+
+        # when
+        code = main(["runner", "stages", "--partitions", str(partitions), f"sql:{job}"])
+
         # then
-        metrics = json.loads((tmp_path / "tasks" / "0001.json").read_text().splitlines()[0])
-        assert code == 0 and not (tmp_path / "metrics.json").exists()
-        assert metrics["task_index"] == 1 and metrics["partition"] == "date=2026-12-02"
-        assert metrics["steps"][0]["preview"] == [["2026-12-02"]]
+        assert code == 0
+        assert self.metrics(tmp_path, 0)["marker"] == "before"
+        assert self.metrics(tmp_path, 1)["steps"][0]["preview"] == [["2"]]

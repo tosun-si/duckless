@@ -91,17 +91,18 @@ def execution_path(job: run_v2.Job) -> str | None:
 
 
 def execution_state(execution: run_v2.Execution | None) -> JobState:
+    """Ended once it has a completion time or every task ended; until then RUNNING from its first
+    task on, even between two tasks (running_count drops to 0 while the next one starts)."""
     if execution is None:
         return JobState.QUEUED
-    if execution.succeeded_count >= max(execution.task_count, 1):
+    total = max(execution.task_count, 1)
+    done = execution.succeeded_count, execution.failed_count, execution.cancelled_count
+    if execution.completion_time is None and sum(done) < total:
+        started = execution.running_count or execution.succeeded_count or execution.failed_count
+        return JobState.RUNNING if started else JobState.SCHEDULED
+    if execution.succeeded_count >= total:
         return JobState.SUCCEEDED
-    if execution.cancelled_count:
-        return JobState.CANCELLED
-    if execution.failed_count:
-        return JobState.FAILED
-    if execution.running_count:
-        return JobState.RUNNING
-    return JobState.SCHEDULED
+    return JobState.CANCELLED if execution.cancelled_count else JobState.FAILED
 
 
 def shape_from_limits(limits: Mapping[str, str]) -> CloudRunShape | None:

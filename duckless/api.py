@@ -100,6 +100,7 @@ class Client:
         partitions: str | None = None,
         partition_values: Sequence[str] = (),
         workers: int | None = None,
+        partitions_per_task: int | None = None,
     ) -> JobStatus:
         """Submits a job and returns at once: sources for the runner, or an image and a command.
 
@@ -107,7 +108,8 @@ class Client:
         them runs in order in one DuckDB session. `code` is a local directory put on the job's
         Python path (like PYTHONPATH); `image` a runner image with your project installed.
         `partitions="gs://raw/events/date=*"` (or `partition_values=["FR", "DE"]`) runs them once per
-        partition, `workers` at a time (8 by default).
+        partition, `workers` machines at a time (8 by default); small partitions are grouped into
+        tasks, `partitions_per_task=1` keeps one partition per task.
         `machine="auto"` sizes it from the memory its previous runs used (same name)."""
         single = source is None or isinstance(source, str | Path)
         request = JobRequest(
@@ -118,6 +120,7 @@ class Client:
             partitions=partitions,
             partition_values=tuple(partition_values),
             workers=workers,
+            partitions_per_task=partitions_per_task,
             image=image,
             command=tuple(command),
             spot=spot,

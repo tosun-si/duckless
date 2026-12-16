@@ -6,17 +6,20 @@
 
 A stage is sql:<uri>, py:<uri> or mod:<package.module>; stages run in order, in one DuckDB
 session, and the first failure stops the job. --code is a zip put on the Python path.
---partitions is the JSON list of a fan-out job: the task runs entry BATCH_TASK_INDEX (or
-CLOUD_RUN_TASK_INDEX) with its PARTITION_* variables, and writes tasks/<index>.json.
+--partitions is the JSON document of a fan-out job: the task BATCH_TASK_INDEX (or
+CLOUD_RUN_TASK_INDEX) runs its partitions one after the other, each in a session of its own with
+its PARTITION_* variables, writes partitions/<index>.json for each, and fails if any failed.
 
 Env: DUCKLESS_JOB_ID, DUCKLESS_METRICS_URI (gs://…/metrics.json).
 """
 
+import contextlib
 import hashlib
 import importlib
 import io
 import json
 import os
+import re
 import resource
 import runpy
 import sys
@@ -42,6 +45,9 @@ ROW_STATEMENTS = frozenset({duckdb.StatementType.SELECT, duckdb.StatementType.PR
 STAGE_KINDS = ("sql", "py", "mod")
 STAGE_OPTIONS = ("--code", "--partitions")
 TASK_INDEX_VARS = ("BATCH_TASK_INDEX", "CLOUD_RUN_TASK_INDEX")
+RETRY_ATTEMPT_VARS = ("BATCH_TASK_RETRY_ATTEMPT", "CLOUD_RUN_TASK_ATTEMPT")
+_VM_HWM = re.compile(r"^VmHWM:\s+(\d+) kB", re.MULTILINE)
+_STAGE_UPLOAD = re.compile(r"/stages/\d+-")
 
 
 # ---------- pure ----------
@@ -86,9 +92,32 @@ def task_index(env: Mapping[str, str]) -> int:
     return int(next((env[v] for v in TASK_INDEX_VARS if env.get(v)), "0"))
 
 
-def task_metrics_uri(metrics_uri: str | None, index: int) -> str | None:
-    """runs/<id>/metrics.json -> runs/<id>/tasks/<index>.json: one file per partition."""
-    return f"{metrics_uri.rsplit('/', 1)[0]}/tasks/{index:04d}.json" if metrics_uri else None
+def retry_attempt(env: Mapping[str, str]) -> int:
+    return int(next((env[v] for v in RETRY_ATTEMPT_VARS if env.get(v)), "0"))
+
+
+def task_partitions(document: Mapping, index: int) -> tuple[tuple[int, Mapping], ...]:
+    """(partition index, entry) of each partition task `index` runs."""
+    entries = document["partitions"]
+    return tuple((i, entries[i]) for i in document["tasks"][index])
+
+
+def partition_metrics_uri(metrics_uri: str | None, index: int) -> str | None:
+    """runs/<id>/metrics.json -> runs/<id>/partitions/<index>.json: one file per partition."""
+    return f"{metrics_uri.rsplit('/', 1)[0]}/partitions/{index:04d}.json" if metrics_uri else None
+
+
+def stage_label(where: str) -> str:
+    """gs://…/runs/<id>/stages/02-daily.sql -> daily.sql; a module keeps its name."""
+    if not where.startswith(GCS_SCHEMES):
+        return where.rsplit("/", 1)[-1]
+    return _STAGE_UPLOAD.sub("/", where).rsplit("/", 1)[-1]
+
+
+def vm_hwm_bytes(proc_status: str) -> int | None:
+    """Peak RSS from /proc/self/status (VmHWM, in kB)."""
+    found = _VM_HWM.search(proc_status)
+    return int(found.group(1)) * 1024 if found else None
 
 
 def stages_sha256(stages: Sequence[Mapping], code_sha256: str | None) -> str:
@@ -115,6 +144,30 @@ def spill_samples(path: Path, stop: threading.Event, every_s: float) -> Iterator
 def watch_peak_spill(path: Path, stop: threading.Event, every_s: float = 1.0) -> Future[int]:
     """Peak size of DuckDB's spill directory, resolved once `stop` is set."""
     return ThreadPoolExecutor(max_workers=1).submit(lambda: max(spill_samples(path, stop, every_s), default=0))
+
+
+def reset_peak_rss() -> None:
+    """Linux: VmHWM restarts from the current RSS, so each partition of a task reports its own peak."""
+    with contextlib.suppress(OSError):
+        Path("/proc/self/clear_refs").write_text("5")
+
+
+def peak_rss() -> int:
+    try:
+        peak = vm_hwm_bytes(Path("/proc/self/status").read_text())
+    except OSError:
+        peak = None
+    return peak or peak_rss_bytes(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, sys.platform)
+
+
+def already_succeeded(con: duckdb.DuckDBPyConnection, uri: str | None) -> bool:
+    """A retried task (Spot preemption) skips the partitions it finished before."""
+    if not uri:
+        return False
+    try:
+        return json.loads(read_source(con, uri)).get("status") == "succeeded"
+    except (duckdb.Error, OSError, ValueError, AttributeError):
+        return False
 
 
 def read_source(con: duckdb.DuckDBPyConnection, uri: str) -> str:
@@ -213,14 +266,26 @@ def run_stage(con: duckdb.DuckDBPyConnection, index: int, kind: str, where: str)
     return record
 
 
-def run_stages(con: duckdb.DuckDBPyConnection, stages: Sequence[tuple[str, str]], code_uri: str | None) -> dict:
-    """Stages in order until the first failure; stages that did not run are not listed."""
+def prepare_code(con: duckdb.DuckDBPyConnection, code_uri: str | None) -> tuple[str | None, str | None]:
+    """(sha256, error) of the --code archive, installed once per task."""
+    if not code_uri:
+        return None, None
     try:
-        code_sha256 = install_code(con, code_uri) if code_uri else None
+        return install_code(con, code_uri), None
     except Exception as e:
-        error = f"code {code_uri}: {type(e).__name__}: {e}"
-        log("job_failed", severity="ERROR", error=error)
-        return {"status": "failed", "error": error, "stages": (), "steps": ()}
+        return None, f"code {code_uri}: {type(e).__name__}: {e}"
+
+
+def run_stages(
+    con: duckdb.DuckDBPyConnection,
+    stages: Sequence[tuple[str, str]],
+    code_sha256: str | None = None,
+    code_error: str | None = None,
+) -> dict:
+    """Stages in order until the first failure; stages that did not run are not listed."""
+    if code_error:
+        log("job_failed", severity="ERROR", error=code_error)
+        return {"status": "failed", "error": code_error, "stages": (), "steps": ()}
     done: list[dict] = []
     for index, (kind, where) in enumerate(stages, 1):
         done.append(run_stage(con, index, kind, where))
@@ -235,7 +300,7 @@ def run_stages(con: duckdb.DuckDBPyConnection, stages: Sequence[tuple[str, str]]
         "steps": tuple(step for s in done for step in s.get("steps", ())),
     }
     if failed:
-        outcome["error"] = f"stage {failed['index']} ({failed['source']}): {failed['error']}"
+        outcome["error"] = f"stage {failed['index']} ({stage_label(failed['source'])}): {failed['error']}"
         log("job_failed", severity="ERROR", error=outcome["error"])
     return outcome
 
@@ -284,6 +349,82 @@ def write_metrics(con: duckdb.DuckDBPyConnection, uri: str | None, metrics: dict
     con.execute(f"COPY (SELECT * FROM read_json('{local}')) TO '{uri}' (FORMAT json)")
 
 
+def measured(
+    con: duckdb.DuckDBPyConnection, settings, run, facts: Mapping, source: str, mode: str = "stages"
+) -> tuple[dict, str]:
+    """Runs `run()` and returns (metrics, status): time, peaks of memory and spill, versions."""
+    started = time.time()
+    reset_peak_rss()
+    stop = threading.Event()
+    peak_spill = watch_peak_spill(Path(settings.temp_directory), stop)
+    outcome = run()
+    stop.set()
+    metrics = {
+        "job_id": os.environ.get("DUCKLESS_JOB_ID"),
+        "mode": mode,
+        **facts,
+        "source": source,
+        "settings": asdict(settings),
+        "started_at": started,
+        **outcome,
+        "seconds": round(time.time() - started, 3),
+        "peak_rss_gb": to_gb(peak_rss()),
+        "peak_spill_gb": to_gb(peak_spill.result()),
+        "image": os.environ.get("DUCKLESS_IMAGE_REF"),
+        "versions": versions(con),
+        "bigquery_writes": written_to_bigquery(),
+    }
+    log("job_done", **{k: v for k, v in metrics.items() if k not in ("steps", "stages")})
+    return metrics, outcome["status"]
+
+
+def run_partitions(
+    con: duckdb.DuckDBPyConnection, settings, stages: Sequence[tuple[str, str]], options: Mapping[str, str]
+) -> int:
+    """The partitions of this task, one after the other, each in a new DuckDB session; a failed one
+    does not stop the next. Metrics are written per partition; the task fails if any partition did."""
+    index = task_index(os.environ)
+    document = json.loads(read_source(con, options["--partitions"]))
+    code_sha256, code_error = prepare_code(con, options.get("--code"))
+    retried = retry_attempt(os.environ) > 0
+    metrics_uri = os.environ.get("DUCKLESS_METRICS_URI")
+    source = " ".join(where for _, where in stages)
+    statuses: list[str] = []
+    previous: tuple[str, ...] = ()
+    for partition_index, entry in task_partitions(document, index):
+        uri = partition_metrics_uri(metrics_uri, partition_index)
+        facts = {
+            "task_index": index,
+            "partition_index": partition_index,
+            "partition": entry["name"],
+            "partition_count": len(document["partitions"]),
+        }
+        if retried and already_succeeded(con, uri):
+            log("partition_skipped", **facts, reason="succeeded in an earlier attempt")
+            statuses.append("succeeded")
+            continue
+        for key in previous:
+            os.environ.pop(key, None)
+        os.environ.update(entry["env"])  # ${PARTITION…} in SQL, os.environ in Python
+        previous = tuple(entry["env"])
+        log("partition_started", **facts, uri=entry["uri"])
+        share_session(None)
+        session = connect()
+        share_session(session)  # the job's connect() calls get cursors on this partition's session
+        try:
+            metrics, status = measured(
+                session, settings, lambda s=session: run_stages(s, stages, code_sha256, code_error), facts, source
+            )
+        finally:
+            share_session(None)
+            session.close()
+        write_metrics(con, uri, metrics)
+        statuses.append(status)
+    failed = sum(status != "succeeded" for status in statuses)
+    log("task_done", task_index=index, partitions=len(statuses), failed=failed)
+    return 1 if failed else 0
+
+
 def main(argv: list[str]) -> int:
     if len(argv) < 3 or argv[1] not in ("sql", "py", "stages"):
         print(__doc__)
@@ -296,44 +437,20 @@ def main(argv: list[str]) -> int:
         return 2
 
     settings = runtime_settings()
-    started = time.time()
     con = connect()
-    share_session(con)  # the job's connect() calls get cursors on this session
-    metrics_uri = os.environ.get("DUCKLESS_METRICS_URI")
-    task: dict = {}
     if "--partitions" in options:
-        index = task_index(os.environ)
-        partition = json.loads(read_source(con, options["--partitions"]))[index]
-        os.environ.update(partition["env"])  # ${PARTITION…} in SQL, os.environ in Python
-        metrics_uri = task_metrics_uri(metrics_uri, index)
-        task = {"task_index": index, "partition": partition["name"]}
-        log("partition_started", **task, uri=partition["uri"])
-    stop = threading.Event()
-    peak_spill = watch_peak_spill(Path(settings.temp_directory), stop)
+        return run_partitions(con, settings, stages, options)
+    share_session(con)  # the job's connect() calls get cursors on this session
 
-    outcome = (
-        run_stages(con, stages, options.get("--code")) if mode == "stages" else run_job(con, mode, argv[2], argv[3:])
-    )
+    def run() -> dict:
+        if mode != "stages":
+            return run_job(con, mode, argv[2], argv[3:])
+        return run_stages(con, stages, *prepare_code(con, options.get("--code")))
 
-    stop.set()
-    metrics = {
-        "job_id": os.environ.get("DUCKLESS_JOB_ID"),
-        "mode": mode,
-        **task,
-        "source": " ".join(where for _, where in stages) if mode == "stages" else argv[2],
-        "settings": asdict(settings),
-        "started_at": started,
-        **outcome,
-        "seconds": round(time.time() - started, 3),
-        "peak_rss_gb": to_gb(peak_rss_bytes(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, sys.platform)),
-        "peak_spill_gb": to_gb(peak_spill.result()),
-        "image": os.environ.get("DUCKLESS_IMAGE_REF"),
-        "versions": versions(con),
-        "bigquery_writes": written_to_bigquery(),
-    }
-    log("job_done", **{k: v for k, v in metrics.items() if k not in ("steps", "stages")})
-    write_metrics(con, metrics_uri, metrics)
-    return 0 if outcome["status"] == "succeeded" else 1
+    source = " ".join(where for _, where in stages) if mode == "stages" else argv[2]
+    metrics, status = measured(con, settings, run, {}, source, mode)
+    write_metrics(con, os.environ.get("DUCKLESS_METRICS_URI"), metrics)
+    return 0 if status == "succeeded" else 1
 
 
 if __name__ == "__main__":
