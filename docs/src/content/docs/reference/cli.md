@@ -53,6 +53,16 @@ several run one after the other in one DuckDB session
 | `--code` | none | local directory put on the job's Python path, like `PYTHONPATH` |
 | `--image` | `$DUCKLESS_IMAGE` | runner image, e.g. one built `FROM` it with your project installed |
 
+Once per partition ([how](/duckless/guides/fan-out/)):
+
+| Option | Default | |
+| --- | --- | --- |
+| `--partitions` | none | `gs://bucket/path/key=*`: run once per matching directory, with its path in `${PARTITION}` |
+| `--partition-values` | none | `FR,DE,IT`: run once per value instead |
+| `--workers` | `8` | machines running partitions at a time, at most one per partition |
+| `--partitions-per-task` | grouped: 4 tasks per worker when there are more partitions | partitions a task runs one after the other; `1` for long partitions |
+| `--plan-only` | off | list the partitions and their tasks, submit nothing |
+
 ### `duckless exec --image <image> -- <command…>`
 
 Runs a command in an image; the command replaces the image entrypoint.
@@ -124,12 +134,20 @@ Rows of the job's last `SELECT` (up to 20).
 
 Cancels a queued or running job.
 
+### `duckless retry <job-id>`
+
+Runs again, as a new job, the partitions of an ended fan-out job that failed or left no metrics,
+with the same sources, code, image, machine and variables
+([how](/duckless/guides/fan-out/#running-the-failed-partitions-again)). `--workers` changes the
+number of machines (default: the first run's); `--wait` / `--no-wait` as for `run`.
+
 ## Checks
 
 ### `duckless preflight`
 
 Checks a machine choice against Compute Engine rules and the region's quotas. Takes
-`--machine`, `--spot` and `--local-ssd`, like `run`. Exits with 1 when something blocks.
+`--machine`, `--spot` and `--local-ssd`, like `run`, and `--workers` for a job running on several
+machines at once. Exits with 1 when something blocks.
 
 ## Exit codes
 

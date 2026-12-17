@@ -1,11 +1,25 @@
 ---
 title: Upgrading
-description: "What changes for your jobs between DuckLess versions: stages and Python modules in 0.10, DuckDB 2.0 in 0.9, the Python client changes, DuckLake catalog versions, and how to stay on DuckDB 1.5."
+description: "What changes for your jobs between DuckLess versions: jobs per partition in 0.11, stages and Python modules in 0.10, DuckDB 2.0 in 0.9, the Python client changes, DuckLake catalog versions, and how to stay on DuckDB 1.5."
 ---
 
 DuckLess follows semantic versioning; until 1.0, a minor version (0.8 → 0.9) can break jobs.
 Each break is listed here with what to change. The upgrade itself is the same every time:
 [Infrastructure → Upgrading](/duckless/guides/infrastructure/#upgrading).
+
+## 0.11: a job per partition
+
+Nothing to change in existing jobs. What is new:
+[running a job per partition](/duckless/guides/fan-out/): `duckless run --partitions
+'gs://…/date=*'` (or `--partition-values`) with `--workers`, and `duckless retry` for the
+partitions that failed.
+
+- **Partitions need a 0.11 runner image.** A 0.11 CLI still runs every other job on a 0.10 image.
+- **`--workers` and `--partitions-per-task` go with partitions only**: given alone, they are
+  refused.
+- **`airflow-provider-duckless` 0.11 needs `duckless` 0.11**, for `partitions=` and `workers=`.
+- **The job submitter lists the partitions** with their own credentials: they need
+  `storage.objects.list` on the data bucket (`roles/storage.objectViewer`).
 
 ## 0.10: Python modules and stages
 

@@ -35,11 +35,13 @@ caller's credentials (Application Default Credentials), which need the
 | Method | Returns | |
 | --- | --- | --- |
 | `run(source, *, code, machine, spot, local_ssd_count, env, on, image, name, max_run_seconds)` | `JobStatus` | submits a `.sql` / `.py` file or a Python module, or a list of them run as [stages](/duckless/guides/writing-jobs/#several-stages), and returns at once; `code` is a directory put on the job's Python path; `on` is `auto`, `batch` or `cloudrun`; `machine="auto"` sizes it from its previous runs |
+| `run(source, *, partitions, partition_values, workers, partitions_per_task, …)` | `JobStatus` | runs the sources [once per partition](/duckless/guides/fan-out/): `partitions="gs://raw/events/date=*"` or `partition_values=["FR", "DE"]`, `workers` machines at a time |
 | `run(image=…, command=[…], …)` | `JobStatus` | runs any image with a command, like `duckless exec` |
 | `status(job_id)` | `JobReport` | state, timeline, and the runner's metrics once the job is over |
 | `wait(job_id, *, poll_seconds, timeout_seconds, check)` | `JobReport` | blocks until the job ends |
 | `list(limit=20)` | `tuple[JobReport, …]` | recent jobs of the region, newest first, with the cost of the ended ones (no metrics) |
 | `cancel(job_id)` | `None` | cancels a queued or running job |
+| `retry(job_id, workers=None)` | `JobStatus` | runs again, as a new job, the partitions of an ended fan-out job that failed or left no metrics |
 | `logs(job_id, since)` | `tuple[LogLine, …]` | the runner's log lines, oldest first |
 
 ## Waiting and failures

@@ -196,6 +196,7 @@ these to `job_submitters`.
 | `roles/storage.objectUser` | work bucket | upload job sources, read metrics and results |
 | `roles/logging.viewer` | project | `duckless logs` |
 | `roles/compute.viewer` | project, optional | `duckless preflight` reads regional quotas |
+| `roles/storage.objectViewer` | each data bucket listed by `--partitions`, optional | `duckless run --partitions` lists the partitions with the submitter's credentials |
 
 ## Checklist
 
