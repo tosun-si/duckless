@@ -288,7 +288,7 @@ class TestRunFanOut:
         assert lister.listed == [("b", "raw/events/")]
         assert (spec.task_count, spec.parallelism) == (2, 2)
         assert spec.runner_args[:3] == ("stages", "--partitions", f"gs://work/runs/{status.job_id}/partitions.json")
-        document = artifact_store.partitions[status.job_id]
+        document = artifact_store.partitions(status.job_id)
         assert [d["name"] for d in document["partitions"]] == ["date=2026-12-01", "date=2026-12-02"]
         assert document["partitions"][1]["env"]["PARTITION_DATE"] == "2026-12-02"
         assert document["tasks"] == [[0], [1]]
@@ -305,7 +305,7 @@ class TestRunFanOut:
         # then: 2 workers x 4 tasks, 10 partitions each
         spec = executor.submitted[status.job_id]
         assert (spec.task_count, spec.parallelism) == (2 * TASKS_PER_WORKER, 2)
-        tasks = artifact_store.partitions[status.job_id]["tasks"]
+        tasks = artifact_store.partitions(status.job_id)["tasks"]
         assert sorted(i for task in tasks for i in task) == list(range(80))
         assert {len(task) for task in tasks} == {10}
 

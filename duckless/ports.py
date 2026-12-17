@@ -49,8 +49,12 @@ class ArtifactStore(Protocol):
         """None until the runner has written them."""
         ...
 
-    def upload_partitions(self, job_id: str, document: Mapping[str, Any]) -> str:
-        """Writes a fan-out job's partitions and the ones each task runs; returns the URI the runner reads."""
+    def upload_document(self, job_id: str, name: str, document: Mapping[str, Any]) -> str:
+        """Writes a JSON document of the run (partitions.json, job.json); returns its URI."""
+        ...
+
+    def read_document(self, job_id: str, name: str) -> Mapping[str, Any] | None:
+        """A JSON document of the run; None when the run has none."""
         ...
 
     def read_partition_metrics(self, job_id: str) -> tuple[Mapping[str, Any], ...]:

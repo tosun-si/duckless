@@ -5,7 +5,13 @@ from datetime import UTC, datetime
 import duckless_airflow
 import pytest
 from airflow.exceptions import AirflowException, TaskDeferred
-from duckless_airflow.operators import DuckLessRunOperator, job_summary, resolve_source, resolve_sources
+from duckless_airflow.operators import (
+    DuckLessRunOperator,
+    fan_out_arguments,
+    job_summary,
+    resolve_source,
+    resolve_sources,
+)
 from duckless_airflow.triggers import DuckLessJobTrigger
 
 import duckless
@@ -176,6 +182,32 @@ class TestOperator:
         # then
         assert client.runs[0]["source"] == ["/jobs/prepare.sql", "shop.jobs.score"]
         assert client.runs[0]["code"] == "/repo/src"
+
+    def test_given_partitions_when_executing_then_the_fan_out_arguments_passed_to_the_client(self, client) -> None:
+        # given
+        task = DuckLessRunOperator(
+            task_id="monthly",
+            source="/jobs/monthly.sql",
+            partitions="gs://raw/orders/month=*",
+            workers=4,
+            deferrable=False,
+        )
+
+        # when
+        task.execute(context={})
+
+        # then
+        assert client.runs[0]["partitions"] == "gs://raw/orders/month=*" and client.runs[0]["workers"] == 4
+        assert "partition_values" not in client.runs[0] and "partitions_per_task" not in client.runs[0]
+
+    @pytest.mark.parametrize("values", ["FR, DE,", ["FR", "DE"]])
+    def test_given_partition_values_when_building_arguments_then_a_clean_list(self, values) -> None:
+        # when / then
+        assert fan_out_arguments(None, values, None, 2) == {"partition_values": ["FR", "DE"], "partitions_per_task": 2}
+
+    def test_given_no_fan_out_when_building_arguments_then_none_passed(self) -> None:
+        # when / then: duckless < 0.11 accepts none of them
+        assert fan_out_arguments(None, (), None, None) == {}
 
     def test_given_a_succeeded_event_when_completing_then_the_summary_goes_to_xcom(self, client) -> None:
         # given

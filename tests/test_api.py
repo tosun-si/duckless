@@ -81,7 +81,7 @@ class TestWaitForJob:
 
 def services(**overrides) -> tuple[Services, dict[str, list]]:
     """Fake services, and the calls they received."""
-    calls: dict[str, list] = {"run": [], "cancel": []}
+    calls: dict[str, list] = {"run": [], "cancel": [], "retry": []}
     base = Services(
         run_job=lambda request: calls["run"].append(request) or STATUS,
         size_job=lambda request: Sizing("n2-highmem-4", "auto: n2-highmem-4, test"),
@@ -91,6 +91,7 @@ def services(**overrides) -> tuple[Services, dict[str, list]]:
         cancel_job=lambda job_id: calls["cancel"].append(job_id),
         preflight=lambda machine, spot, local_ssd_count, workers=1: None,
         list_partitions=lambda request: (),
+        retry_job=lambda job_id, workers=None: calls["retry"].append((job_id, workers)) or STATUS,
     )
     return replace(base, **overrides), calls
 
@@ -170,6 +171,16 @@ class TestClient:
         # then
         assert calls["cancel"] == ["dl-job-1"]
         assert logs[0].message == "job_done"
+
+    def test_given_a_fan_out_job_when_retrying_then_delegates_with_the_workers(self) -> None:
+        # given
+        built, calls = services()
+
+        # when
+        status = duckless.Client(built).retry("dl-job-1", workers=2)
+
+        # then
+        assert calls["retry"] == [("dl-job-1", 2)] and status is STATUS
 
     def test_given_jobs_when_listing_then_returns_the_reports_of_the_services(self) -> None:
         # given

@@ -173,6 +173,17 @@ class TestFanOutOptions:
 
 
 class TestFanOutRendering:
+    def test_given_a_failed_fan_out_job_when_rendering_then_the_retry_command(self) -> None:
+        # given
+        metrics = {"job_id": "dl-m-1", "status": "failed", "partitions": [{"partition": "m=2", "status": "failed"}]}
+
+        # when
+        lines = cli.metrics_lines(metrics)
+
+        # then
+        assert "  run the failed partitions again: duckless retry dl-m-1" in lines
+        assert not any("retry" in line for line in cli.metrics_lines({**metrics, "status": "succeeded"}))
+
     def test_given_task_counts_when_rendering_then_progress_without_empty_states(self) -> None:
         # given
         from duckless.core.job import TaskCounts
