@@ -272,18 +272,28 @@ class TestPartitions:
         assert self.metrics(tmp_path, 0)["marker"] == "before"
         assert self.metrics(tmp_path, 1)["steps"][0]["preview"] == [["2"]]
 
-    @pytest.mark.parametrize(("written", "task_code", "status"), [(False, 1, "failed"), (True, 0, "succeeded")])
+    @pytest.mark.parametrize(
+        ("written", "exit_code", "task_code", "status"),
+        [(False, 139, 1, "failed"), (True, 139, 0, "succeeded"), (False, 1, 1, "failed")],
+    )
     def test_given_a_partition_process_that_crashes_when_running_then_judged_by_its_metrics(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clean_env, written: bool, task_code: int, status: str
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        clean_env,
+        written: bool,
+        exit_code: int,
+        task_code: int,
+        status: str,
     ) -> None:
-        # given: the process exits with 139 (SIGSEGV), before or after writing its metrics
+        # given: the process exits (139: SIGSEGV; 1: an error before the job ran), before or after its metrics
         partitions = self.partitions(tmp_path, ["1"], [[0]])
         job = write(tmp_path / "job.sql", "SELECT 1;")
 
         def crash(args, env):
             if written:
                 (tmp_path / "partitions" / "0000.json").write_text(json.dumps({"status": "succeeded"}))
-            return 139
+            return exit_code
 
         monkeypatch.setattr("duckless_runtime.__main__.spawn", crash)
         monkeypatch.setattr("duckless_runtime.__main__.connect", duckdb.connect)
@@ -295,4 +305,4 @@ class TestPartitions:
         # then
         assert code == task_code and self.metrics(tmp_path, 0)["status"] == status
         if not written:
-            assert "exited with code 139" in self.metrics(tmp_path, 0)["error"]
+            assert f"exited with code {exit_code}" in self.metrics(tmp_path, 0)["error"]
