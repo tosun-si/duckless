@@ -17,7 +17,6 @@ from duckless_runtime.__main__ import (
     stage_label,
     task_index,
     task_partitions,
-    vm_hwm_bytes,
 )
 
 
@@ -201,11 +200,6 @@ class TestPartitions:
         # when / then
         assert stage_label(where) == label
 
-    def test_given_proc_status_when_reading_the_peak_then_vm_hwm_in_bytes(self) -> None:
-        # when / then
-        assert vm_hwm_bytes("VmPeak:\t 900 kB\nVmHWM:\t    2048 kB\nVmRSS:\t 1024 kB\n") == 2048 * 1024
-        assert vm_hwm_bytes("Name:\tpython\n") is None
-
     def partitions(self, tmp_path: Path, values: list[str], tasks: list[list[int]]) -> Path:
         path = tmp_path / "partitions.json"
         entries = [
@@ -216,23 +210,43 @@ class TestPartitions:
         (tmp_path / "partitions").mkdir()
         return path
 
+    @pytest.fixture
+    def in_process(self, monkeypatch: pytest.MonkeyPatch):
+        """Each partition's process, run in this one: the child sees the env the task gives it."""
+        spawned = []
+
+        def spawn(args, env):
+            spawned.append(args)
+            saved = dict(os.environ)
+            os.environ.update(env)
+            try:
+                return main(["runner", *args])
+            finally:
+                os.environ.clear()
+                os.environ.update(saved)
+                share_session(None)
+
+        monkeypatch.setattr("duckless_runtime.__main__.spawn", spawn)
+        monkeypatch.setattr("duckless_runtime.__main__.connect", duckdb.connect)  # no gcs extension needed
+        return spawned
+
     def metrics(self, tmp_path: Path, index: int) -> dict:
         return json.loads((tmp_path / "partitions" / f"{index:04d}.json").read_text().splitlines()[0])
 
     def test_given_a_task_of_several_partitions_when_one_fails_then_the_others_run_and_the_task_fails(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clean_env
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clean_env, in_process
     ) -> None:
         # given: task 1 runs partitions 1, 2 and 3; partition 2 is not a number
         partitions = self.partitions(tmp_path, ["1", "2", "x", "4"], [[0], [1, 2, 3]])
         job = write(tmp_path / "job.sql", "CREATE TABLE t AS SELECT CAST('${PARTITION_V}' AS INTEGER) AS v;")
-        monkeypatch.setattr("duckless_runtime.__main__.connect", duckdb.connect)  # no gcs extension needed
         monkeypatch.setenv("BATCH_TASK_INDEX", "1")
         monkeypatch.setenv("DUCKLESS_METRICS_URI", str(tmp_path / "metrics.json"))
 
         # when
         code = main(["runner", "stages", "--partitions", str(partitions), f"sql:{job}"])
 
-        # then: CREATE TABLE t in each partition works, so each ran in a session of its own
+        # then: one process each, CREATE TABLE t in each works: each ran in a session of its own
+        assert [args[3:5] for args in in_process] == [["--partition", "1"], ["--partition", "2"], ["--partition", "3"]]
         assert code == 1 and not (tmp_path / "metrics.json").exists()
         assert [self.metrics(tmp_path, i)["status"] for i in (1, 2, 3)] == ["succeeded", "failed", "succeeded"]
         second = self.metrics(tmp_path, 1)
@@ -241,13 +255,12 @@ class TestPartitions:
         assert not (tmp_path / "partitions" / "0000.json").exists()
 
     def test_given_a_retried_task_when_running_then_the_partitions_done_before_are_skipped(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clean_env
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clean_env, in_process
     ) -> None:
         # given: partition 0 succeeded in the attempt a Spot preemption stopped
         partitions = self.partitions(tmp_path, ["1", "2"], [[0, 1]])
         (tmp_path / "partitions" / "0000.json").write_text(json.dumps({"status": "succeeded", "marker": "before"}))
         job = write(tmp_path / "job.sql", "SELECT ${PARTITION_V} AS v;")
-        monkeypatch.setattr("duckless_runtime.__main__.connect", duckdb.connect)
         monkeypatch.setenv("BATCH_TASK_RETRY_ATTEMPT", "1")
         monkeypatch.setenv("DUCKLESS_METRICS_URI", str(tmp_path / "metrics.json"))
 
@@ -258,3 +271,28 @@ class TestPartitions:
         assert code == 0
         assert self.metrics(tmp_path, 0)["marker"] == "before"
         assert self.metrics(tmp_path, 1)["steps"][0]["preview"] == [["2"]]
+
+    @pytest.mark.parametrize(("written", "task_code", "status"), [(False, 1, "failed"), (True, 0, "succeeded")])
+    def test_given_a_partition_process_that_crashes_when_running_then_judged_by_its_metrics(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clean_env, written: bool, task_code: int, status: str
+    ) -> None:
+        # given: the process exits with 139 (SIGSEGV), before or after writing its metrics
+        partitions = self.partitions(tmp_path, ["1"], [[0]])
+        job = write(tmp_path / "job.sql", "SELECT 1;")
+
+        def crash(args, env):
+            if written:
+                (tmp_path / "partitions" / "0000.json").write_text(json.dumps({"status": "succeeded"}))
+            return 139
+
+        monkeypatch.setattr("duckless_runtime.__main__.spawn", crash)
+        monkeypatch.setattr("duckless_runtime.__main__.connect", duckdb.connect)
+        monkeypatch.setenv("DUCKLESS_METRICS_URI", str(tmp_path / "metrics.json"))
+
+        # when
+        code = main(["runner", "stages", "--partitions", str(partitions), f"sql:{job}"])
+
+        # then
+        assert code == task_code and self.metrics(tmp_path, 0)["status"] == status
+        if not written:
+            assert "exited with code 139" in self.metrics(tmp_path, 0)["error"]

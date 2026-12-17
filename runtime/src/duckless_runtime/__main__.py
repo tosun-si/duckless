@@ -2,18 +2,18 @@
 
     python -m duckless_runtime sql <gs://…/job.sql | path>
     python -m duckless_runtime py  <gs://…/job.py  | path> [args…]
-    python -m duckless_runtime stages [--code <uri>] [--partitions <uri>] <stage>…
+    python -m duckless_runtime stages [--code <uri>] [--partitions <uri> [--partition <index>]] <stage>…
 
 A stage is sql:<uri>, py:<uri> or mod:<package.module>; stages run in order, in one DuckDB
 session, and the first failure stops the job. --code is a zip put on the Python path.
 --partitions is the JSON document of a fan-out job: the task BATCH_TASK_INDEX (or
-CLOUD_RUN_TASK_INDEX) runs its partitions one after the other, each in a session of its own with
-its PARTITION_* variables, writes partitions/<index>.json for each, and fails if any failed.
+CLOUD_RUN_TASK_INDEX) runs its partitions one after the other, each in a process of its own
+(--partition <index>) with its PARTITION_* variables, writes partitions/<index>.json for each,
+and fails if any failed.
 
 Env: DUCKLESS_JOB_ID, DUCKLESS_METRICS_URI (gs://…/metrics.json).
 """
 
-import contextlib
 import hashlib
 import importlib
 import io
@@ -22,6 +22,7 @@ import os
 import re
 import resource
 import runpy
+import subprocess
 import sys
 import tempfile
 import threading
@@ -43,10 +44,9 @@ PREVIEW_ROWS = 20
 GCS_SCHEMES = ("gs://", "gcs://", "gcss://")
 ROW_STATEMENTS = frozenset({duckdb.StatementType.SELECT, duckdb.StatementType.PRAGMA})
 STAGE_KINDS = ("sql", "py", "mod")
-STAGE_OPTIONS = ("--code", "--partitions")
+STAGE_OPTIONS = ("--code", "--partitions", "--partition")
 TASK_INDEX_VARS = ("BATCH_TASK_INDEX", "CLOUD_RUN_TASK_INDEX")
 RETRY_ATTEMPT_VARS = ("BATCH_TASK_RETRY_ATTEMPT", "CLOUD_RUN_TASK_ATTEMPT")
-_VM_HWM = re.compile(r"^VmHWM:\s+(\d+) kB", re.MULTILINE)
 _STAGE_UPLOAD = re.compile(r"/stages/\d+-")
 
 
@@ -114,12 +114,6 @@ def stage_label(where: str) -> str:
     return _STAGE_UPLOAD.sub("/", where).rsplit("/", 1)[-1]
 
 
-def vm_hwm_bytes(proc_status: str) -> int | None:
-    """Peak RSS from /proc/self/status (VmHWM, in kB)."""
-    found = _VM_HWM.search(proc_status)
-    return int(found.group(1)) * 1024 if found else None
-
-
 def stages_sha256(stages: Sequence[Mapping], code_sha256: str | None) -> str:
     """One fingerprint for the job: each stage's code (a module by name), and the --code archive."""
     parts = [f"{s['kind']}:{s.get('source_sha256') or s['source']}" for s in stages]
@@ -144,20 +138,6 @@ def spill_samples(path: Path, stop: threading.Event, every_s: float) -> Iterator
 def watch_peak_spill(path: Path, stop: threading.Event, every_s: float = 1.0) -> Future[int]:
     """Peak size of DuckDB's spill directory, resolved once `stop` is set."""
     return ThreadPoolExecutor(max_workers=1).submit(lambda: max(spill_samples(path, stop, every_s), default=0))
-
-
-def reset_peak_rss() -> None:
-    """Linux: VmHWM restarts from the current RSS, so each partition of a task reports its own peak."""
-    with contextlib.suppress(OSError):
-        Path("/proc/self/clear_refs").write_text("5")
-
-
-def peak_rss() -> int:
-    try:
-        peak = vm_hwm_bytes(Path("/proc/self/status").read_text())
-    except OSError:
-        peak = None
-    return peak or peak_rss_bytes(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, sys.platform)
 
 
 def already_succeeded(con: duckdb.DuckDBPyConnection, uri: str | None) -> bool:
@@ -354,7 +334,6 @@ def measured(
 ) -> tuple[dict, str]:
     """Runs `run()` and returns (metrics, status): time, peaks of memory and spill, versions."""
     started = time.time()
-    reset_peak_rss()
     stop = threading.Event()
     peak_spill = watch_peak_spill(Path(settings.temp_directory), stop)
     outcome = run()
@@ -368,7 +347,7 @@ def measured(
         "started_at": started,
         **outcome,
         "seconds": round(time.time() - started, 3),
-        "peak_rss_gb": to_gb(peak_rss()),
+        "peak_rss_gb": to_gb(peak_rss_bytes(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, sys.platform)),
         "peak_spill_gb": to_gb(peak_spill.result()),
         "image": os.environ.get("DUCKLESS_IMAGE_REF"),
         "versions": versions(con),
@@ -378,19 +357,29 @@ def measured(
     return metrics, outcome["status"]
 
 
+def stage_args(stages: Sequence[tuple[str, str]]) -> list[str]:
+    return [f"{kind}:{where}" for kind, where in stages]
+
+
+def spawn(args: list[str], env: Mapping[str, str]) -> int:
+    """`python -m duckless_runtime <args>` in a new process; its logs go where the task's go."""
+    return subprocess.run([sys.executable, "-m", "duckless_runtime", *args], env=dict(env), check=False).returncode
+
+
 def run_partitions(
     con: duckdb.DuckDBPyConnection, settings, stages: Sequence[tuple[str, str]], options: Mapping[str, str]
 ) -> int:
-    """The partitions of this task, one after the other, each in a new DuckDB session; a failed one
-    does not stop the next. Metrics are written per partition; the task fails if any partition did."""
+    """The partitions of this task, one after the other, each in a process of its own: a fresh
+    DuckDB, its own peak memory, and a crash that stays with its partition (one process opening and
+    closing several DuckDB databases with the gcs extension crashed at exit, measured). A failed
+    partition does not stop the next; the task fails if any partition did."""
     index = task_index(os.environ)
     document = json.loads(read_source(con, options["--partitions"]))
-    code_sha256, code_error = prepare_code(con, options.get("--code"))
+    code_sha256, code_error = prepare_code(con, options.get("--code"))  # PYTHONPATH, for the processes
     retried = retry_attempt(os.environ) > 0
     metrics_uri = os.environ.get("DUCKLESS_METRICS_URI")
     source = " ".join(where for _, where in stages)
     statuses: list[str] = []
-    previous: tuple[str, ...] = ()
     for partition_index, entry in task_partitions(document, index):
         uri = partition_metrics_uri(metrics_uri, partition_index)
         facts = {
@@ -403,26 +392,50 @@ def run_partitions(
             log("partition_skipped", **facts, reason="succeeded in an earlier attempt")
             statuses.append("succeeded")
             continue
-        for key in previous:
-            os.environ.pop(key, None)
-        os.environ.update(entry["env"])  # ${PARTITION…} in SQL, os.environ in Python
-        previous = tuple(entry["env"])
+        if code_error:
+            metrics, status = measured(con, settings, lambda: run_stages(con, stages, None, code_error), facts, source)
+            write_metrics(con, uri, metrics)
+            statuses.append(status)
+            continue
         log("partition_started", **facts, uri=entry["uri"])
-        share_session(None)
-        session = connect()
-        share_session(session)  # the job's connect() calls get cursors on this partition's session
-        try:
-            metrics, status = measured(
-                session, settings, lambda s=session: run_stages(s, stages, code_sha256, code_error), facts, source
-            )
-        finally:
-            share_session(None)
-            session.close()
-        write_metrics(con, uri, metrics)
-        statuses.append(status)
+        args = ["stages", "--partitions", options["--partitions"], "--partition", str(partition_index)]
+        code = spawn([*args, *stage_args(stages)], {**os.environ, "DUCKLESS_CODE_SHA256": code_sha256 or ""})
+        if code in (0, 1):
+            statuses.append("succeeded" if code == 0 else "failed")
+        elif already_succeeded(con, uri):  # crashed on its way out, after its metrics
+            log("partition_exit", severity="WARNING", **facts, exit_code=code)
+            statuses.append("succeeded")
+        else:
+            error = f"the runner process exited with code {code} (killed or crashed)"
+            log("job_failed", severity="ERROR", **facts, error=error)
+            write_metrics(con, uri, {"job_id": os.environ.get("DUCKLESS_JOB_ID"), **facts, "source": source,
+                                     "status": "failed", "error": error})  # fmt: skip
+            statuses.append("failed")
     failed = sum(status != "succeeded" for status in statuses)
     log("task_done", task_index=index, partitions=len(statuses), failed=failed)
     return 1 if failed else 0
+
+
+def run_partition(
+    con: duckdb.DuckDBPyConnection, settings, stages: Sequence[tuple[str, str]], options: Mapping[str, str]
+) -> int:
+    """One partition, in the process run_partitions started for it."""
+    partition_index = int(options["--partition"])
+    document = json.loads(read_source(con, options["--partitions"]))
+    entry = document["partitions"][partition_index]
+    os.environ.update(entry["env"])  # ${PARTITION…} in SQL, os.environ in Python
+    share_session(con)  # the job's connect() calls get cursors on this session
+    facts = {
+        "task_index": task_index(os.environ),
+        "partition_index": partition_index,
+        "partition": entry["name"],
+        "partition_count": len(document["partitions"]),
+    }
+    code_sha256 = os.environ.get("DUCKLESS_CODE_SHA256") or None
+    source = " ".join(where for _, where in stages)
+    metrics, status = measured(con, settings, lambda: run_stages(con, stages, code_sha256), facts, source)
+    write_metrics(con, partition_metrics_uri(os.environ.get("DUCKLESS_METRICS_URI"), partition_index), metrics)
+    return 0 if status == "succeeded" else 1
 
 
 def main(argv: list[str]) -> int:
@@ -438,6 +451,8 @@ def main(argv: list[str]) -> int:
 
     settings = runtime_settings()
     con = connect()
+    if "--partition" in options:
+        return run_partition(con, settings, stages, options)
     if "--partitions" in options:
         return run_partitions(con, settings, stages, options)
     share_session(con)  # the job's connect() calls get cursors on this session
