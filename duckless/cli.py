@@ -139,7 +139,12 @@ def metrics_lines(metrics: Mapping[str, Any] | None) -> list[str]:
         f"  bigquery {w['mode']} {w['table']}  {w['rows']} rows  billed {w['bytes_billed'] / 1024**2:.0f} MB"
         for w in metrics.get("bigquery_writes") or ()
     ]
-    return [summary, *error, *ran, *writes, *partition_lines(metrics), *step_lines(metrics)]
+    retry = (
+        [f"  run the failed partitions again: duckless retry {metrics['job_id']}"]
+        if metrics.get("partitions") and metrics.get("status") != "succeeded" and metrics.get("job_id")
+        else []
+    )
+    return [summary, *error, *retry, *ran, *writes, *partition_lines(metrics), *step_lines(metrics)]
 
 
 def step_lines(metrics: Mapping[str, Any]) -> list[str]:
@@ -576,6 +581,33 @@ def run(
         _echo(plan_lines(found, groups, workers_for(workers, len(found))))
         return
     _submit(cli, request, wait)
+
+
+@app.command()
+def retry(
+    ctx: typer.Context,
+    job_id: Annotated[str, typer.Argument(help="An ended fan-out job, e.g. dl-daily-20261217-080000-ab12")],
+    workers: Annotated[
+        int | None, typer.Option("--workers", min=1, help="Machines at a time (default: the first run's)")
+    ] = None,
+    wait: Wait = True,
+    project: Project = None,
+    region: Region = None,
+) -> None:
+    """Run again the partitions of a fan-out job that failed or left no metrics, as a new job with
+    the same code, image, machine and variables; the partitions that succeeded are not run again."""
+    services = _scoped(ctx, project, region).services()
+    try:
+        status = services.retry_job(job_id, workers)
+    except DucklessError as e:
+        typer.echo(f"error: {e}", err=True)
+        raise typer.Exit(2) from e
+    tasks = f", {status.tasks.total} task(s)" if status.tasks else ""
+    typer.echo(
+        f"submitted {status.job_id} (retry of {job_id}{tasks})  ({status.machine}{' spot' if status.spot else ''})"
+    )
+    if wait:
+        raise typer.Exit(_follow(services, status.job_id))
 
 
 @app.command("exec")

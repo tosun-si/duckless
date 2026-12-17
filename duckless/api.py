@@ -156,6 +156,11 @@ class Client:
         """Recent jobs of the region, newest first, with the cost of the ended ones (no metrics)."""
         return self.services.list_jobs(limit)
 
+    def retry(self, job_id: str, workers: int | None = None) -> JobStatus:
+        """Runs again, as a new job, the partitions of an ended fan-out job that failed or left no
+        metrics; the ones that succeeded are not run again."""
+        return self.services.retry_job(job_id, workers)
+
     def cancel(self, job_id: str) -> None:
         self.services.cancel_job(job_id)
 

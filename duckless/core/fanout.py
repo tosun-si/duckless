@@ -149,7 +149,7 @@ def partitions_document(partitions: Sequence[Partition], groups: Sequence[Sequen
     """What the runner reads: task i runs the partitions listed in tasks[i], each with its variables."""
     return {
         "partitions": [
-            {"name": p.name, "uri": p.uri, "env": partition_env(p, i, len(partitions))}
+            {"name": p.name, "uri": p.uri, "size_bytes": p.size_bytes, "env": partition_env(p, i, len(partitions))}
             for i, p in enumerate(partitions)
         ],
         "tasks": [list(group) for group in groups],
@@ -170,6 +170,7 @@ def combine_partition_metrics(partitions: Sequence[Mapping[str, Any]]) -> Mappin
         errors.append(f"{missing} partition(s) left no metrics (cancelled, or killed before the end)")
     first = ordered[0]
     return {
+        "job_id": first.get("job_id"),
         "status": "failed" if failed or missing > 0 else "succeeded",
         **({"error": errors[0] + (f" (+{len(errors) - 1} more)" if len(errors) > 1 else "")} if errors else {}),
         "seconds": max(float(t.get("seconds") or 0) for t in ordered),

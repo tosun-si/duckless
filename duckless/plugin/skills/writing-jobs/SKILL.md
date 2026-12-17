@@ -1,6 +1,6 @@
 ---
 name: writing-jobs
-description: Write DuckLess jobs (SQL files, Python scripts and modules of a Python project with duckless_runtime, several stages in one session, or custom images with `duckless exec`) that read and write Parquet on GCS fast. Use when creating, reviewing or porting a data job for DuckLess, or when a job is slow on GCS writes or Python UDFs.
+description: Write DuckLess jobs (SQL files, Python scripts and modules of a Python project with duckless_runtime, several stages in one session, a job run once per partition, or custom images with `duckless exec`) that read and write Parquet on GCS fast. Use when creating, reviewing or porting a data job for DuckLess, or when a job is slow on GCS writes or Python UDFs.
 ---
 
 # Writing DuckLess jobs
@@ -13,6 +13,7 @@ Pick the simplest that fits:
 | `.py` file | logic around queries, Python libraries, Arrow/NumPy UDFs | `duckless run job.py -m <machine>` |
 | module of a Python project | logic split in a package, with unit tests | `duckless run pkg.jobs.daily --code src -m <machine>` |
 | several of the above | SQL and Python steps sharing tables | `duckless run prepare.sql pkg.jobs.score publish.sql --code src` |
+| any of the above, once per partition | work that splits by date, month or country, each part fitting one machine | `duckless run daily.sql --partitions 'gs://raw/events/date=*' --workers 8` |
 | image + command | an existing tool (dbt-duckdb, a CLI) | `duckless exec --image <img> -m <machine> -- <cmd>` |
 
 ## Python projects and stages
@@ -25,6 +26,23 @@ Pick the simplest that fits:
   cursor). The first failure stops the job; `duckless status` lists the stages.
 - Prefer `duckless run --image … pkg.module` over `duckless exec … python -m pkg.module`: same
   code, but with the runner's metrics, `--machine auto` and stage listing.
+
+## A job per partition
+
+- `--partitions 'gs://bucket/path/key=*'` (quoted; several levels: `year=*/month=*`) or
+  `--partition-values FR,DE`; `--plan-only` lists them and submits nothing. At most 1,000.
+- Each partition sees `${PARTITION}` (its path or value), `${PARTITION_NAME}`,
+  `${PARTITION_<KEY>}` per `key=value` level, `${PARTITION_INDEX}`, `${PARTITIONS}`; in Python,
+  `os.environ`. Each runs in a new DuckDB session.
+- Write each partition's output to a path of its own and overwrite it: retries and Spot
+  preemptions run a partition again.
+- `--workers` machines at a time, `--machine` per worker (size it for the largest partition).
+  Small partitions are grouped into tasks (a machine takes a task only every ~20 s);
+  `--partitions-per-task 1` for partitions of several minutes.
+- A failed partition does not stop the others; the job fails. `duckless retry <job-id>` runs only
+  the failed ones as a new job, with the same sources.
+- No combined step: run the job that needs every partition's output afterwards, reading them with
+  a glob.
 
 ## SQL jobs
 

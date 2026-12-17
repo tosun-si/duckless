@@ -55,6 +55,24 @@ def job_summary(report: duckless.JobReport) -> dict[str, Any]:
     }
 
 
+def fan_out_arguments(
+    partitions: str | None,
+    partition_values: str | Sequence[str],
+    workers: int | None,
+    partitions_per_task: int | None,
+) -> dict[str, Any]:
+    """Only the fan-out arguments given: duckless < 0.11 has none of them. Values may come as one
+    templated string, "FR,DE"."""
+    values = partition_values.split(",") if isinstance(partition_values, str) else list(partition_values)
+    given = {
+        "partitions": partitions or None,
+        "partition_values": [v.strip() for v in values if v.strip()] or None,
+        "workers": workers,
+        "partitions_per_task": partitions_per_task,
+    }
+    return {key: value for key, value in given.items() if value is not None}
+
+
 class DuckLessRunOperator(BaseOperator):
     """Runs a DuckLess job: sources for the runner, or an image and a command.
 
@@ -62,13 +80,27 @@ class DuckLessRunOperator(BaseOperator):
     them run in order in one DuckDB session. Files and `code` (a directory put on the job's
     Python path) are relative to the DAG folder.
 
+    `partitions="gs://raw/events/date=*"` (or `partition_values=["FR", "DE"]`, or "FR,DE") runs the
+    sources once per partition, `workers` machines at a time; small partitions are grouped into
+    tasks (`partitions_per_task` sets the size). The task fails if any partition failed.
+
     Deferred by default: once the job is submitted, the task waits in the triggerer and frees its
     worker slot. The task fails when the job fails, with the runner's error. `duckless_settings`
     overrides the DUCKLESS_* settings of the environment (project, region, bucket,
     service_account, image).
     """
 
-    template_fields: Sequence[str] = ("source", "code", "env", "machine", "image", "command", "name")
+    template_fields: Sequence[str] = (
+        "source",
+        "code",
+        "env",
+        "machine",
+        "image",
+        "command",
+        "name",
+        "partitions",
+        "partition_values",
+    )
     ui_color = "#2f7bff"
 
     def __init__(
@@ -85,6 +117,10 @@ class DuckLessRunOperator(BaseOperator):
         command: Sequence[str] = (),
         name: str | None = None,
         max_run_seconds: int = 3 * 3600,
+        partitions: str | None = None,
+        partition_values: str | Sequence[str] = (),
+        workers: int | None = None,
+        partitions_per_task: int | None = None,
         duckless_settings: Mapping[str, str] | None = None,
         deferrable: bool = True,
         poll_seconds: float = 30,
@@ -102,6 +138,10 @@ class DuckLessRunOperator(BaseOperator):
         self.command = list(command)
         self.name = name
         self.max_run_seconds = max_run_seconds
+        self.partitions = partitions
+        self.partition_values = partition_values if isinstance(partition_values, str) else list(partition_values)
+        self.workers = workers
+        self.partitions_per_task = partitions_per_task
         self.duckless_settings = dict(duckless_settings or {})
         self.deferrable = deferrable
         self.poll_seconds = poll_seconds
@@ -118,6 +158,7 @@ class DuckLessRunOperator(BaseOperator):
         status = client.run(
             resolve_sources(self.source, dag_file),
             **({"code": code} if code else {}),  # duckless < 0.10 has no `code`
+            **fan_out_arguments(self.partitions, self.partition_values, self.workers, self.partitions_per_task),
             machine=self.machine,
             spot=self.spot,
             local_ssd_count=self.local_ssd_count,

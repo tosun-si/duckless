@@ -11,7 +11,7 @@ from itertools import islice
 from pathlib import Path
 
 from duckless.core.cost import PriceTable, job_cost
-from duckless.core.errors import DucklessError
+from duckless.core.errors import DucklessError, InvalidJobError
 from duckless.core.fanout import (
     Partition,
     check_partitions,
@@ -56,12 +56,22 @@ from duckless.core.job import (
     job_name,
     job_stages,
     merged_env,
+    new_job_id,
     plan_job,
     runs_of,
 )
 from duckless.core.machine import resolve_machine
 from duckless.core.org_policy import CONSTRAINTS, org_policy_checks
 from duckless.core.preflight import PreflightReport, preflight_report, rejected_machine
+from duckless.core.retry import (
+    PARTITIONS_DOCUMENT,
+    SUBMISSION_DOCUMENT,
+    failed_partitions,
+    retry_partitions,
+    retry_partitions_document,
+    retry_spec,
+    submission_document,
+)
 from duckless.core.sizing import HISTORY_RUNS, Sizing, choose_machine
 from duckless.ports import (
     ArtifactStore,
@@ -104,10 +114,63 @@ def run_job(
     uploaded = _upload(draft, request, job_stages(request, is_file), artifact_store)
     if partitions:
         document = partitions_document(partitions, groups)
-        uploaded = replace(uploaded, partitions_uri=artifact_store.upload_partitions(draft.job_id, document))
-    run_facts = {"DUCKLESS_IMAGE_REF": draft.image}  # recorded in the job's metrics
-    env = merged_env(request.env, {**(platform_env or {}), **run_facts, **artifact_store.runner_env(draft.job_id)})
-    return executor.submit(replace(uploaded, env=env))
+        uri = artifact_store.upload_document(draft.job_id, PARTITIONS_DOCUMENT, document)
+        uploaded = replace(uploaded, partitions_uri=uri)
+        submitted = submission_document(
+            uploaded, name=job_name(request), user_env=request.env, partitions_per_task=request.partitions_per_task
+        )
+        artifact_store.upload_document(draft.job_id, SUBMISSION_DOCUMENT, submitted)  # what a retry reuses
+    return executor.submit(replace(uploaded, env=_runner_env(uploaded, request.env, platform_env, artifact_store)))
+
+
+def _runner_env(
+    spec: JobSpec, user_env: Mapping[str, str], platform_env: Mapping[str, str] | None, store: ArtifactStore
+) -> tuple[tuple[str, str], ...]:
+    run_facts = {"DUCKLESS_IMAGE_REF": spec.image}  # recorded in the job's metrics
+    return merged_env(user_env, {**(platform_env or {}), **run_facts, **store.runner_env(spec.job_id)})
+
+
+def retry_job(
+    job_id: str,
+    *,
+    executor: Executor,
+    artifact_store: ArtifactStore,
+    clock: Callable[[], datetime],
+    nonce: Callable[[], str],
+    platform_env: Mapping[str, str] | None = None,
+    workers: int | None = None,
+) -> JobStatus:
+    """A new job running again the partitions of an ended fan-out job that failed or left no metrics,
+    with its code, image, machine and variables; `workers` defaults to the first run's."""
+    status = executor.get(job_id)
+    if not status.state.is_terminal:
+        raise InvalidJobError(f"{job_id} is {status.state}: retry it once it has ended")
+    document = artifact_store.read_document(job_id, PARTITIONS_DOCUMENT)
+    submitted = artifact_store.read_document(job_id, SUBMISSION_DOCUMENT)
+    if document is None or submitted is None:
+        raise InvalidJobError(
+            f"{job_id}: not a fan-out job submitted by DuckLess 0.11 or later; run it again with `duckless run`"
+        )
+    failed = failed_partitions(document, artifact_store.read_partition_metrics(job_id))
+    if not failed:
+        raise InvalidJobError(f"{job_id}: every partition succeeded, nothing to retry")
+    partitions = retry_partitions(document, failed)
+    count = workers_for(workers or submitted.get("workers"), len(partitions))
+    groups = task_groups(partitions, count, submitted.get("partitions_per_task"))
+    spec = retry_spec(
+        submitted,
+        job_id=new_job_id(submitted["name"], clock(), nonce()),
+        task_count=len(groups),
+        parallelism=min(count, len(groups)),
+    )
+    uri = artifact_store.upload_document(
+        spec.job_id, PARTITIONS_DOCUMENT, retry_partitions_document(document, failed, groups, retry_of=job_id)
+    )
+    artifact_store.upload_document(spec.job_id, SUBMISSION_DOCUMENT, {**submitted, "retry_of": job_id})
+    spec = replace(spec, partitions_uri=uri)
+    return executor.submit(
+        replace(spec, env=_runner_env(spec, submitted.get("env") or {}, platform_env, artifact_store))
+    )
 
 
 def _upload(draft: JobSpec, request: JobRequest, stages: tuple[Stage, ...], store: ArtifactStore) -> JobSpec:

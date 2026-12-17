@@ -55,7 +55,7 @@ class FakeArtifactStore:
         self.uploads: dict[str, Path] = {}
         self.stage_uploads: list[tuple[str, Path, str]] = []
         self.code: dict[str, Path] = {}
-        self.partitions: dict[str, Mapping[str, Any]] = {}
+        self.documents: dict[tuple[str, str], Mapping[str, Any]] = {}
         self.partition_metrics: dict[str, tuple[Mapping[str, Any], ...]] = {}
         self.metrics: dict[str, Mapping[str, Any]] = {}
         self.reads: list[str] = []
@@ -78,9 +78,15 @@ class FakeArtifactStore:
         self.reads.append(job_id)
         return self.metrics.get(job_id)
 
-    def upload_partitions(self, job_id: str, document: Mapping[str, Any]) -> str:
-        self.partitions[job_id] = document
-        return f"gs://work/runs/{job_id}/partitions.json"
+    def upload_document(self, job_id: str, name: str, document: Mapping[str, Any]) -> str:
+        self.documents[(job_id, name)] = document
+        return f"gs://work/runs/{job_id}/{name}"
+
+    def read_document(self, job_id: str, name: str) -> Mapping[str, Any] | None:
+        return self.documents.get((job_id, name))
+
+    def partitions(self, job_id: str) -> Mapping[str, Any]:
+        return self.documents[(job_id, "partitions.json")]
 
     def read_partition_metrics(self, job_id: str) -> tuple[Mapping[str, Any], ...]:
         return self.partition_metrics.get(job_id, ())
