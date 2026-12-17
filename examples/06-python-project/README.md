@@ -33,7 +33,7 @@ would, and imports `shop.segments`.
 ## In production: the project in an image
 
 ```dockerfile
-FROM ghcr.io/tosun-si/duckless-runner:0.10.0
+FROM ghcr.io/tosun-si/duckless-runner:0.11.0
 COPY --chown=app:app src/ ./src/
 ENV PYTHONPATH=/usr/local/src/app/src
 ```
