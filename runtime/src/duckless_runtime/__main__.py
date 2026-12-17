@@ -46,6 +46,7 @@ ROW_STATEMENTS = frozenset({duckdb.StatementType.SELECT, duckdb.StatementType.PR
 STAGE_KINDS = ("sql", "py", "mod")
 STAGE_OPTIONS = ("--code", "--partitions", "--partition")
 TASK_INDEX_VARS = ("BATCH_TASK_INDEX", "CLOUD_RUN_TASK_INDEX")
+PARTITION_ENTRY_VAR = "DUCKLESS_PARTITION_ENTRY"
 RETRY_ATTEMPT_VARS = ("BATCH_TASK_RETRY_ATTEMPT", "CLOUD_RUN_TASK_ATTEMPT")
 _STAGE_UPLOAD = re.compile(r"/stages/\d+-")
 
@@ -140,14 +141,19 @@ def watch_peak_spill(path: Path, stop: threading.Event, every_s: float = 1.0) ->
     return ThreadPoolExecutor(max_workers=1).submit(lambda: max(spill_samples(path, stop, every_s), default=0))
 
 
+def written_status(con: duckdb.DuckDBPyConnection, uri: str | None) -> str | None:
+    """The status in the metrics a partition wrote; None when it wrote none."""
+    if not uri:
+        return None
+    try:
+        return json.loads(read_source(con, uri).splitlines()[0]).get("status")
+    except (duckdb.Error, OSError, ValueError, AttributeError, IndexError):
+        return None
+
+
 def already_succeeded(con: duckdb.DuckDBPyConnection, uri: str | None) -> bool:
     """A retried task (Spot preemption) skips the partitions it finished before."""
-    if not uri:
-        return False
-    try:
-        return json.loads(read_source(con, uri)).get("status") == "succeeded"
-    except (duckdb.Error, OSError, ValueError, AttributeError):
-        return False
+    return written_status(con, uri) == "succeeded"
 
 
 def read_source(con: duckdb.DuckDBPyConnection, uri: str) -> str:
@@ -399,18 +405,24 @@ def run_partitions(
             continue
         log("partition_started", **facts, uri=entry["uri"])
         args = ["stages", "--partitions", options["--partitions"], "--partition", str(partition_index)]
-        code = spawn([*args, *stage_args(stages)], {**os.environ, "DUCKLESS_CODE_SHA256": code_sha256 or ""})
-        if code in (0, 1):
-            statuses.append("succeeded" if code == 0 else "failed")
-        elif already_succeeded(con, uri):  # crashed on its way out, after its metrics
-            log("partition_exit", severity="WARNING", **facts, exit_code=code)
+        env = {
+            **os.environ,
+            PARTITION_ENTRY_VAR: json.dumps({**entry, "partition_count": facts["partition_count"]}),
+            "DUCKLESS_CODE_SHA256": code_sha256 or "",
+        }
+        code = spawn([*args, *stage_args(stages)], env)
+        if code == 0:
             statuses.append("succeeded")
-        else:
-            error = f"the runner process exited with code {code} (killed or crashed)"
+            continue
+        written = written_status(con, uri)
+        if written is None:  # stopped before its metrics: killed, crashed, or the runner failed early
+            error = f"the runner process exited with code {code} before writing the partition's metrics"
             log("job_failed", severity="ERROR", **facts, error=error)
             write_metrics(con, uri, {"job_id": os.environ.get("DUCKLESS_JOB_ID"), **facts, "source": source,
                                      "status": "failed", "error": error})  # fmt: skip
-            statuses.append("failed")
+        elif written == "succeeded":  # crashed on its way out, after its metrics
+            log("partition_exit", severity="WARNING", **facts, exit_code=code)
+        statuses.append(written or "failed")
     failed = sum(status != "succeeded" for status in statuses)
     log("task_done", task_index=index, partitions=len(statuses), failed=failed)
     return 1 if failed else 0
@@ -421,15 +433,20 @@ def run_partition(
 ) -> int:
     """One partition, in the process run_partitions started for it."""
     partition_index = int(options["--partition"])
-    document = json.loads(read_source(con, options["--partitions"]))
-    entry = document["partitions"][partition_index]
+    given = os.environ.get(PARTITION_ENTRY_VAR)  # from the task: no GCS read before the job's own
+    if given:
+        entry = json.loads(given)
+        count = entry["partition_count"]
+    else:
+        document = json.loads(read_source(con, options["--partitions"]))
+        entry, count = document["partitions"][partition_index], len(document["partitions"])
     os.environ.update(entry["env"])  # ${PARTITION…} in SQL, os.environ in Python
     share_session(con)  # the job's connect() calls get cursors on this session
     facts = {
         "task_index": task_index(os.environ),
         "partition_index": partition_index,
         "partition": entry["name"],
-        "partition_count": len(document["partitions"]),
+        "partition_count": count,
     }
     code_sha256 = os.environ.get("DUCKLESS_CODE_SHA256") or None
     source = " ".join(where for _, where in stages)
