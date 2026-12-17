@@ -32,7 +32,7 @@ Each ended job shows [what it cost](https://tosun-si.github.io/duckless/referenc
 at list prices, and `-m auto` [sizes a job](https://tosun-si.github.io/duckless/guides/machines/#let-the-previous-runs-decide---machine-auto)
 from the memory its previous runs used.
 
-> Status: v0.10, young and tested on real projects. Changes are listed in the
+> Status: v0.11, young and tested on real projects. Changes are listed in the
 > [GitHub Releases](https://github.com/tosun-si/duckless/releases); the
 > [benchmarks](https://tosun-si.github.io/duckless/benchmarks/) have the measurements behind the design.
 
@@ -65,10 +65,10 @@ and CI/CD instead, with their deployment identity, and never run `init`:
 
 ```hcl
 module "duckless" {
-  source           = "git::https://github.com/tosun-si/duckless.git//duckless/terraform?ref=v0.10.0"
+  source           = "git::https://github.com/tosun-si/duckless.git//duckless/terraform?ref=v0.11.0"
   project_id       = "my-project"
   region           = "europe-west1"
-  runner_image_tag = "0.10.0"
+  runner_image_tag = "0.11.0"
 }
 ```
 

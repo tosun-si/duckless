@@ -1,5 +1,5 @@
 {
- "as_of": "2026-12-13",
+ "as_of": "2026-12-17",
  "regions": {
   "africa-south1": {
    "cloud_run": {
@@ -7,18 +7,18 @@
     "vcpu": 0.0648
    },
    "local_ssd_gib": 0.000109589,
-   "spot_local_ssd_gib": 1.5342e-05,
+   "spot_local_ssd_gib": 1.4521e-05,
    "vm": {
     "c3": {
      "gib": 0.0043361,
-     "spot_gib": 0.000418,
-     "spot_vcpu": 0.00369,
+     "spot_gib": 0.00046,
+     "spot_vcpu": 0.00406,
      "vcpu": 0.0381531
     },
     "c3d": {
      "gib": 0.004359255,
-     "spot_gib": 0.000392,
-     "spot_vcpu": 0.00294,
+     "spot_gib": 0.000431,
+     "spot_vcpu": 0.00323,
      "vcpu": 0.0325518
     },
     "c4": {
@@ -29,32 +29,32 @@
     },
     "c4d": {
      "gib": 0.004132812,
-     "spot_gib": 0.001857573,
-     "spot_vcpu": 0.01619,
+     "spot_gib": 0.001765232,
+     "spot_vcpu": 0.01538,
      "vcpu": 0.0360098
     },
     "e2": {
      "gib": 0.00321609,
-     "spot_gib": 0.00119,
-     "spot_vcpu": 0.00885,
+     "spot_gib": 0.00113,
+     "spot_vcpu": 0.00841,
      "vcpu": 0.02399337
     },
     "n1": {
      "gib": 0.004661,
-     "spot_gib": 0.000419,
-     "spot_vcpu": 0.00313,
+     "spot_gib": 0.000461,
+     "spot_vcpu": 0.00344,
      "vcpu": 0.034773
     },
     "n2": {
      "gib": 0.004661,
-     "spot_gib": 0.001605,
-     "spot_vcpu": 0.01194,
+     "spot_gib": 0.001525,
+     "spot_vcpu": 0.01134,
      "vcpu": 0.034773
     },
     "n2d": {
      "gib": 0.004055,
-     "spot_gib": 0.002018,
-     "spot_vcpu": 0.01506,
+     "spot_gib": 0.001917,
+     "spot_vcpu": 0.01431,
      "vcpu": 0.030253
     },
     "n4": {
@@ -81,14 +81,14 @@
    "vm": {
     "c3": {
      "gib": 0.00455981,
-     "spot_gib": 0.001314,
-     "spot_vcpu": 0.01156,
+     "spot_gib": 0.001445,
+     "spot_vcpu": 0.01272,
      "vcpu": 0.04012123
     },
     "c3d": {
      "gib": 0.004584126,
-     "spot_gib": 0.001794,
-     "spot_vcpu": 0.01341,
+     "spot_gib": 0.001884,
+     "spot_vcpu": 0.01408,
      "vcpu": 0.034231
     },
     "c4": {
@@ -99,32 +99,32 @@
     },
     "c4d": {
      "gib": 0.004346002,
-     "spot_gib": 0.001561221,
-     "spot_vcpu": 0.01361,
+     "spot_gib": 0.001716913,
+     "spot_vcpu": 0.01497,
      "vcpu": 0.0378674
     },
     "e2": {
      "gib": 0.00338514,
-     "spot_gib": 0.001804,
-     "spot_vcpu": 0.01347,
+     "spot_gib": 0.001894,
+     "spot_vcpu": 0.01414,
      "vcpu": 0.02525538
     },
     "n1": {
      "gib": 0.004906,
-     "spot_gib": 0.001091,
-     "spot_vcpu": 0.00815,
+     "spot_gib": 0.001146,
+     "spot_vcpu": 0.00856,
      "vcpu": 0.036602
     },
     "n2": {
      "gib": 0.004906,
-     "spot_gib": 0.002258,
-     "spot_vcpu": 0.01682,
+     "spot_gib": 0.002145,
+     "spot_vcpu": 0.01598,
      "vcpu": 0.036602
     },
     "n2d": {
      "gib": 0.004268,
-     "spot_gib": 0.001967,
-     "spot_vcpu": 0.01467,
+     "spot_gib": 0.002164,
+     "spot_vcpu": 0.01614,
      "vcpu": 0.031844
     },
     "n4": {
@@ -147,54 +147,54 @@
     "vcpu": 0.07776
    },
    "local_ssd_gib": 0.000120548,
-   "spot_local_ssd_gib": 1.6986e-05,
+   "spot_local_ssd_gib": 1.6164e-05,
    "vm": {
     "c3": {
      "gib": 0.00550887,
-     "spot_gib": 0.000647,
-     "spot_vcpu": 0.00573,
+     "spot_gib": 0.000712,
+     "spot_vcpu": 0.0063,
      "vcpu": 0.04847188
     },
     "c3d": {
      "gib": 0.005538245,
-     "spot_gib": 0.000523,
-     "spot_vcpu": 0.00392,
+     "spot_gib": 0.000575,
+     "spot_vcpu": 0.00431,
      "vcpu": 0.04135568
     },
     "c4": {
      "gib": 0.005508868,
-     "spot_gib": 0.001777,
-     "spot_vcpu": 0.01563,
+     "spot_gib": 0.001688,
+     "spot_vcpu": 0.01485,
      "vcpu": 0.04847188
     },
     "c4d": {
      "gib": 0.005250559,
-     "spot_gib": 0.001986422,
-     "spot_vcpu": 0.01732,
+     "spot_gib": 0.002100239,
+     "spot_vcpu": 0.01831,
      "vcpu": 0.0457489
     },
     "e2": {
      "gib": 0.00409032,
-     "spot_gib": 0.001285,
-     "spot_vcpu": 0.00957,
+     "spot_gib": 0.001349,
+     "spot_vcpu": 0.01005,
      "vcpu": 0.03051939
     },
     "n1": {
      "gib": 0.005928,
-     "spot_gib": 0.000959,
-     "spot_vcpu": 0.00714,
+     "spot_gib": 0.001055,
+     "spot_vcpu": 0.00785,
      "vcpu": 0.044231
     },
     "n2": {
      "gib": 0.005928,
-     "spot_gib": 0.001498,
-     "spot_vcpu": 0.01118,
+     "spot_gib": 0.001648,
+     "spot_vcpu": 0.0123,
      "vcpu": 0.044231
     },
     "n2d": {
      "gib": 0.005157,
-     "spot_gib": 0.0027,
-     "spot_vcpu": 0.02017,
+     "spot_gib": 0.002565,
+     "spot_vcpu": 0.01916,
      "vcpu": 0.038481
     },
     "n4": {
@@ -221,14 +221,14 @@
    "vm": {
     "c3": {
      "gib": 0.00505718,
-     "spot_gib": 0.001842,
-     "spot_vcpu": 0.0162,
+     "spot_gib": 0.002026,
+     "spot_vcpu": 0.01782,
      "vcpu": 0.04449753
     },
     "c3d": {
      "gib": 0.005084148,
-     "spot_gib": 0.000458,
-     "spot_vcpu": 0.00342,
+     "spot_gib": 0.000504,
+     "spot_vcpu": 0.00376,
      "vcpu": 0.0379648
     },
     "c4": {
@@ -239,8 +239,8 @@
     },
     "c4d": {
      "gib": 0.00482005,
-     "spot_gib": 0.002081985,
-     "spot_vcpu": 0.01815,
+     "spot_gib": 0.002186138,
+     "spot_vcpu": 0.01906,
      "vcpu": 0.0419978
     },
     "e2": {
@@ -251,14 +251,14 @@
     },
     "n1": {
      "gib": 0.005419,
-     "spot_gib": 0.002147,
-     "spot_vcpu": 0.01609,
+     "spot_gib": 0.002254,
+     "spot_vcpu": 0.01689,
      "vcpu": 0.040618
     },
     "n2": {
      "gib": 0.005419,
-     "spot_gib": 0.001639,
-     "spot_vcpu": 0.01227,
+     "spot_gib": 0.001721,
+     "spot_vcpu": 0.01288,
      "vcpu": 0.040618
     },
     "n2d": {
@@ -269,8 +269,8 @@
     },
     "n4": {
      "gib": 0.004546068,
-     "spot_gib": 0.002707,
-     "spot_vcpu": 0.02385,
+     "spot_gib": 0.002572,
+     "spot_vcpu": 0.02266,
      "vcpu": 0.0400542
     },
     "t2d": {
@@ -287,30 +287,30 @@
     "vcpu": 0.0648
    },
    "local_ssd_gib": 0.000142466,
-   "spot_local_ssd_gib": 3.0685e-05,
+   "spot_local_ssd_gib": 3.2192e-05,
    "vm": {
     "c3": {
      "gib": 0.00505718,
-     "spot_gib": 0.000629,
-     "spot_vcpu": 0.00553,
+     "spot_gib": 0.000598,
+     "spot_vcpu": 0.00525,
      "vcpu": 0.04449753
     },
     "c3d": {
      "gib": 0.005084148,
-     "spot_gib": 0.000458,
-     "spot_vcpu": 0.00342,
+     "spot_gib": 0.000504,
+     "spot_vcpu": 0.00376,
      "vcpu": 0.0379648
     },
     "c4": {
      "gib": 0.00505718,
-     "spot_gib": 0.001776,
-     "spot_vcpu": 0.01562,
+     "spot_gib": 0.001954,
+     "spot_vcpu": 0.01718,
      "vcpu": 0.04449753
     },
     "c4d": {
      "gib": 0.00482005,
-     "spot_gib": 0.001823214,
-     "spot_vcpu": 0.0159,
+     "spot_gib": 0.00192844,
+     "spot_vcpu": 0.01681,
      "vcpu": 0.0419978
     },
     "e2": {
@@ -321,26 +321,26 @@
     },
     "n1": {
      "gib": 0.005419,
-     "spot_gib": 0.002617,
-     "spot_vcpu": 0.01961,
+     "spot_gib": 0.002748,
+     "spot_vcpu": 0.02059,
      "vcpu": 0.040618
     },
     "n2": {
      "gib": 0.005441,
-     "spot_gib": 0.001432,
-     "spot_vcpu": 0.01071,
+     "spot_gib": 0.001504,
+     "spot_vcpu": 0.01125,
      "vcpu": 0.040595
     },
     "n2d": {
      "gib": 0.004734,
-     "spot_gib": 0.000946,
-     "spot_vcpu": 0.00705,
+     "spot_gib": 0.001041,
+     "spot_vcpu": 0.00776,
      "vcpu": 0.035318
     },
     "n4": {
      "gib": 0.004546068,
-     "spot_gib": 0.001724,
-     "spot_vcpu": 0.0152,
+     "spot_gib": 0.00181,
+     "spot_vcpu": 0.01596,
      "vcpu": 0.0400542
     },
     "t2d": {
@@ -357,66 +357,66 @@
     "vcpu": 0.07776
    },
    "local_ssd_gib": 0.000142466,
-   "spot_local_ssd_gib": 4.7808e-05,
+   "spot_local_ssd_gib": 4.5479e-05,
    "vm": {
     "c3": {
      "gib": 0.00505718,
-     "spot_gib": 0.00166,
-     "spot_vcpu": 0.01462,
+     "spot_gib": 0.001743,
+     "spot_vcpu": 0.01535,
      "vcpu": 0.04449753
     },
     "c3d": {
      "gib": 0.005084148,
-     "spot_gib": 0.000458,
-     "spot_vcpu": 0.00342,
+     "spot_gib": 0.000504,
+     "spot_vcpu": 0.00376,
      "vcpu": 0.0379648
     },
     "c4": {
      "gib": 0.00505718,
-     "spot_gib": 0.002239,
-     "spot_vcpu": 0.0197,
+     "spot_gib": 0.002351,
+     "spot_vcpu": 0.02068,
      "vcpu": 0.04449753
     },
     "c4d": {
      "gib": 0.00482005,
-     "spot_gib": 0.001823214,
-     "spot_vcpu": 0.0159,
+     "spot_gib": 0.00192844,
+     "spot_vcpu": 0.01681,
      "vcpu": 0.0419978
     },
     "e2": {
      "gib": 0.00373911,
-     "spot_gib": 0.00204,
-     "spot_vcpu": 0.01529,
+     "spot_gib": 0.001938,
+     "spot_vcpu": 0.01452,
      "vcpu": 0.02802642
     },
     "n1": {
      "gib": 0.005419,
-     "spot_gib": 0.002766,
-     "spot_vcpu": 0.02074,
+     "spot_gib": 0.002904,
+     "spot_vcpu": 0.02178,
      "vcpu": 0.040618
     },
     "n2": {
      "gib": 0.005441,
-     "spot_gib": 0.001411,
-     "spot_vcpu": 0.01054,
+     "spot_gib": 0.001552,
+     "spot_vcpu": 0.01159,
      "vcpu": 0.040595
     },
     "n2d": {
      "gib": 0.004734,
-     "spot_gib": 0.001215,
-     "spot_vcpu": 0.00906,
+     "spot_gib": 0.001154,
+     "spot_vcpu": 0.00861,
      "vcpu": 0.035318
     },
     "n4": {
      "gib": 0.004546068,
-     "spot_gib": 0.002247,
-     "spot_vcpu": 0.01982,
+     "spot_gib": 0.002359,
+     "spot_vcpu": 0.02081,
      "vcpu": 0.0400542
     },
     "t2d": {
      "gib": 0.004734,
-     "spot_gib": 0.000426,
-     "spot_vcpu": 0.00318,
+     "spot_gib": 0.000469,
+     "spot_vcpu": 0.0035,
      "vcpu": 0.035318
     }
    }
@@ -427,18 +427,18 @@
     "vcpu": 0.0648
    },
    "local_ssd_gib": 0.000131507,
-   "spot_local_ssd_gib": 4.137e-05,
+   "spot_local_ssd_gib": 3.9315e-05,
    "vm": {
     "c3": {
      "gib": 0.00409552,
-     "spot_gib": 0.000635,
-     "spot_vcpu": 0.00559,
+     "spot_gib": 0.000603,
+     "spot_vcpu": 0.00531,
      "vcpu": 0.036036
     },
     "c3d": {
      "gib": 0.00411736,
-     "spot_gib": 0.000917,
-     "spot_vcpu": 0.00685,
+     "spot_gib": 0.000871,
+     "spot_vcpu": 0.00651,
      "vcpu": 0.03074552
     },
     "c4": {
@@ -449,8 +449,8 @@
     },
     "c4d": {
      "gib": 0.003903482,
-     "spot_gib": 0.001140314,
-     "spot_vcpu": 0.00991,
+     "spot_gib": 0.00125413,
+     "spot_vcpu": 0.0109,
      "vcpu": 0.0340116
     },
     "e2": {
@@ -461,14 +461,14 @@
     },
     "n1": {
      "gib": 0.005088,
-     "spot_gib": 0.001614,
-     "spot_vcpu": 0.01205,
+     "spot_gib": 0.001695,
+     "spot_vcpu": 0.01265,
      "vcpu": 0.03797
     },
     "n2": {
      "gib": 0.005088,
-     "spot_gib": 0.00151,
-     "spot_vcpu": 0.01128,
+     "spot_gib": 0.001661,
+     "spot_vcpu": 0.01241,
      "vcpu": 0.03797
     },
     "n2d": {
@@ -479,8 +479,8 @@
     },
     "n4": {
      "gib": 0.0036816,
-     "spot_gib": 0.000758,
-     "spot_vcpu": 0.00669,
+     "spot_gib": 0.00072,
+     "spot_vcpu": 0.00636,
      "vcpu": 0.0324376
     },
     "t2d": {
@@ -497,7 +497,7 @@
     "vcpu": 0.07776
    },
    "local_ssd_gib": 0.000131507,
-   "spot_local_ssd_gib": 7.137e-05,
+   "spot_local_ssd_gib": 6.7808e-05,
    "vm": {
     "c3": {
      "gib": 0.00409565,
@@ -507,14 +507,14 @@
     },
     "c3d": {
      "gib": 0.004117489,
-     "spot_gib": 0.000371,
-     "spot_vcpu": 0.00277,
+     "spot_gib": 0.000408,
+     "spot_vcpu": 0.00305,
      "vcpu": 0.03074648
     },
     "c4": {
      "gib": 0.004095648,
-     "spot_gib": 0.001456,
-     "spot_vcpu": 0.01281,
+     "spot_gib": 0.001383,
+     "spot_vcpu": 0.01217,
      "vcpu": 0.03603713
     },
     "c4d": {
@@ -525,20 +525,20 @@
     },
     "e2": {
      "gib": 0.00351072,
-     "spot_gib": 0.001893,
-     "spot_vcpu": 0.01412,
+     "spot_gib": 0.001798,
+     "spot_vcpu": 0.01341,
      "vcpu": 0.0261993
     },
     "n1": {
      "gib": 0.005088,
-     "spot_gib": 0.001326,
-     "spot_vcpu": 0.00987,
+     "spot_gib": 0.00126,
+     "spot_vcpu": 0.00938,
      "vcpu": 0.03797
     },
     "n2": {
      "gib": 0.005088,
-     "spot_gib": 0.000504,
-     "spot_vcpu": 0.00376,
+     "spot_gib": 0.000529,
+     "spot_vcpu": 0.00395,
      "vcpu": 0.03797
     },
     "n2d": {
@@ -549,8 +549,8 @@
     },
     "n4": {
      "gib": 0.0036816,
-     "spot_gib": 0.001012,
-     "spot_vcpu": 0.0089,
+     "spot_gib": 0.000961,
+     "spot_vcpu": 0.00846,
      "vcpu": 0.0324376
     },
     "t2d": {
@@ -567,30 +567,30 @@
     "vcpu": 0.07776
    },
    "local_ssd_gib": 0.000120548,
-   "spot_local_ssd_gib": 7.0137e-05,
+   "spot_local_ssd_gib": 6.6575e-05,
    "vm": {
     "c3": {
      "gib": 0.00485831,
-     "spot_gib": 0.002834,
-     "spot_vcpu": 0.02493,
+     "spot_gib": 0.002692,
+     "spot_vcpu": 0.02368,
      "vcpu": 0.04274771
     },
     "c3d": {
      "gib": 0.004884218,
-     "spot_gib": 0.002911,
-     "spot_vcpu": 0.02174,
+     "spot_gib": 0.002765,
+     "spot_vcpu": 0.02065,
      "vcpu": 0.03647187
     },
     "c4": {
      "gib": 0.004858311,
-     "spot_gib": 0.00245,
-     "spot_vcpu": 0.02155,
+     "spot_gib": 0.002572,
+     "spot_vcpu": 0.02263,
      "vcpu": 0.04274771
     },
     "c4d": {
      "gib": 0.004630506,
-     "spot_gib": 0.001641751,
-     "spot_vcpu": 0.01431,
+     "spot_gib": 0.001723356,
+     "spot_vcpu": 0.01503,
      "vcpu": 0.0403463
     },
     "e2": {
@@ -601,26 +601,26 @@
     },
     "n1": {
      "gib": 0.005226,
-     "spot_gib": 0.001306,
-     "spot_vcpu": 0.00973,
+     "spot_gib": 0.001241,
+     "spot_vcpu": 0.00924,
      "vcpu": 0.038999
     },
     "n2": {
      "gib": 0.005226,
-     "spot_gib": 0.00218,
-     "spot_vcpu": 0.01626,
+     "spot_gib": 0.002289,
+     "spot_vcpu": 0.01707,
      "vcpu": 0.038999
     },
     "n2d": {
      "gib": 0.004547,
-     "spot_gib": 0.001117,
-     "spot_vcpu": 0.00834,
+     "spot_gib": 0.001061,
+     "spot_vcpu": 0.00792,
      "vcpu": 0.033929
     },
     "n4": {
      "gib": 0.004367298,
-     "spot_gib": 0.002365,
-     "spot_vcpu": 0.02082,
+     "spot_gib": 0.002247,
+     "spot_vcpu": 0.01978,
      "vcpu": 0.0384791
     },
     "t2d": {
@@ -637,54 +637,54 @@
     "vcpu": 0.07776
    },
    "local_ssd_gib": 0.000131397,
-   "spot_local_ssd_gib": 2.5342e-05,
+   "spot_local_ssd_gib": 2.411e-05,
    "vm": {
     "c3": {
      "gib": 0.00529543,
-     "spot_gib": 0.000578,
-     "spot_vcpu": 0.00508,
+     "spot_gib": 0.000636,
+     "spot_vcpu": 0.00559,
      "vcpu": 0.04659386
     },
     "c3d": {
      "gib": 0.005323667,
-     "spot_gib": 0.000479,
-     "spot_vcpu": 0.00358,
+     "spot_gib": 0.000527,
+     "spot_vcpu": 0.00394,
      "vcpu": 0.03975337
     },
     "c4": {
      "gib": 0.005295429,
-     "spot_gib": 0.000766,
-     "spot_vcpu": 0.00674,
+     "spot_gib": 0.000728,
+     "spot_vcpu": 0.0064,
      "vcpu": 0.04659386
     },
     "c4d": {
      "gib": 0.005047128,
-     "spot_gib": 0.001909113,
-     "spot_vcpu": 0.01665,
+     "spot_gib": 0.002018635,
+     "spot_vcpu": 0.01761,
      "vcpu": 0.0439764
     },
     "e2": {
      "gib": 0.003930474,
-     "spot_gib": 0.000894,
-     "spot_vcpu": 0.00662,
+     "spot_gib": 0.000939,
+     "spot_vcpu": 0.00695,
      "vcpu": 0.029331147
     },
     "n1": {
      "gib": 0.00569634,
-     "spot_gib": 0.000675,
-     "spot_vcpu": 0.00504,
+     "spot_gib": 0.000709,
+     "spot_vcpu": 0.00529,
      "vcpu": 0.04250891
     },
     "n2": {
      "gib": 0.00569634,
-     "spot_gib": 0.002889,
-     "spot_vcpu": 0.02154,
+     "spot_gib": 0.003178,
+     "spot_vcpu": 0.02369,
      "vcpu": 0.04250891
     },
     "n2d": {
      "gib": 0.00495623,
-     "spot_gib": 0.002013,
-     "spot_vcpu": 0.015,
+     "spot_gib": 0.001912,
+     "spot_vcpu": 0.01425,
      "vcpu": 0.03698261
     },
     "n4": {
@@ -707,30 +707,30 @@
     "vcpu": 0.0648
    },
    "local_ssd_gib": 0.000115068,
-   "spot_local_ssd_gib": 1.3562e-05,
+   "spot_local_ssd_gib": 1.2877e-05,
    "vm": {
     "c3d": {
      "gib": 0.004157,
-     "spot_gib": 0.00158,
-     "spot_vcpu": 0.01179,
+     "spot_gib": 0.001501,
+     "spot_vcpu": 0.0112,
      "vcpu": 0.031041
     },
     "c4": {
      "gib": 0.004135,
-     "spot_gib": 0.001282,
-     "spot_vcpu": 0.0113,
+     "spot_gib": 0.001218,
+     "spot_vcpu": 0.01074,
      "vcpu": 0.03638
     },
     "c4d": {
      "gib": 0.003941016,
-     "spot_gib": 0.001490354,
-     "spot_vcpu": 0.013,
+     "spot_gib": 0.001576253,
+     "spot_vcpu": 0.01375,
      "vcpu": 0.0343387
     },
     "n4": {
      "gib": 0.003717,
-     "spot_gib": 0.000667,
-     "spot_vcpu": 0.00587,
+     "spot_gib": 0.000634,
+     "spot_vcpu": 0.00558,
      "vcpu": 0.03275
     }
    }
@@ -751,14 +751,14 @@
    "vm": {
     "c3": {
      "gib": 0.0049225,
-     "spot_gib": 0.001489,
-     "spot_vcpu": 0.01306,
+     "spot_gib": 0.001415,
+     "spot_vcpu": 0.01241,
      "vcpu": 0.0433125
     },
     "c3d": {
      "gib": 0.00494875,
-     "spot_gib": 0.000537,
-     "spot_vcpu": 0.00404,
+     "spot_gib": 0.000591,
+     "spot_vcpu": 0.00444,
      "vcpu": 0.03695375
     },
     "c4": {
@@ -769,26 +769,26 @@
     },
     "c4d": {
      "gib": 0.004691686,
-     "spot_gib": 0.001774895,
-     "spot_vcpu": 0.01548,
+     "spot_gib": 0.001952063,
+     "spot_vcpu": 0.01703,
      "vcpu": 0.0408794
     },
     "e2": {
      "gib": 0.00414759,
-     "spot_gib": 0.002418,
-     "spot_vcpu": 0.01806,
+     "spot_gib": 0.002489,
+     "spot_vcpu": 0.01857,
      "vcpu": 0.03095064
     },
     "n1": {
      "gib": 0.006011,
-     "spot_gib": 0.002789,
-     "spot_vcpu": 0.0208,
+     "spot_gib": 0.002928,
+     "spot_vcpu": 0.02184,
      "vcpu": 0.044856
     },
     "n2": {
      "gib": 0.006011,
-     "spot_gib": 0.002875,
-     "spot_vcpu": 0.02146,
+     "spot_gib": 0.002731,
+     "spot_vcpu": 0.02039,
      "vcpu": 0.044856
     },
     "n2d": {
@@ -817,12 +817,12 @@
     "vcpu": 0.07776
    },
    "local_ssd_gib": 0.000147945,
-   "spot_local_ssd_gib": 7.5205e-05,
+   "spot_local_ssd_gib": 7.1507e-05,
    "vm": {
     "c3": {
      "gib": 0.0051194,
-     "spot_gib": 0.000837,
-     "spot_vcpu": 0.00736,
+     "spot_gib": 0.000795,
+     "spot_vcpu": 0.00699,
      "vcpu": 0.045045
     },
     "c3d": {
@@ -833,50 +833,50 @@
     },
     "c4": {
      "gib": 0.0051194,
-     "spot_gib": 0.001725,
-     "spot_vcpu": 0.01517,
+     "spot_gib": 0.001639,
+     "spot_vcpu": 0.01441,
      "vcpu": 0.045045
     },
     "c4d": {
      "gib": 0.004879352,
-     "spot_gib": 0.001845762,
-     "spot_vcpu": 0.01609,
+     "spot_gib": 0.002030446,
+     "spot_vcpu": 0.0177,
      "vcpu": 0.0425146
     },
     "e2": {
      "gib": 0.003525,
-     "spot_gib": 0.002009,
-     "spot_vcpu": 0.01493,
+     "spot_gib": 0.001909,
+     "spot_vcpu": 0.01418,
      "vcpu": 0.026308
     },
     "n1": {
      "gib": 0.006011,
-     "spot_gib": 0.000874,
-     "spot_vcpu": 0.00652,
+     "spot_gib": 0.00083,
+     "spot_vcpu": 0.00619,
      "vcpu": 0.044856
     },
     "n2": {
      "gib": 0.005109,
-     "spot_gib": 0.001836,
-     "spot_vcpu": 0.0137,
+     "spot_gib": 0.001744,
+     "spot_vcpu": 0.01302,
      "vcpu": 0.038128
     },
     "n2d": {
      "gib": 0.004446,
-     "spot_gib": 0.000968,
-     "spot_vcpu": 0.00722,
+     "spot_gib": 0.00092,
+     "spot_vcpu": 0.00686,
      "vcpu": 0.033171
     },
     "n4": {
      "gib": 0.004602,
-     "spot_gib": 0.001699,
-     "spot_vcpu": 0.01496,
+     "spot_gib": 0.001614,
+     "spot_vcpu": 0.01421,
      "vcpu": 0.040547
     },
     "t2d": {
      "gib": 0.00523,
-     "spot_gib": 0.001107,
-     "spot_vcpu": 0.00824,
+     "spot_gib": 0.001218,
+     "spot_vcpu": 0.00906,
      "vcpu": 0.039025
     }
    }
@@ -891,14 +891,14 @@
    "vm": {
     "c3": {
      "gib": 0.00476473,
-     "spot_gib": 0.000429,
-     "spot_vcpu": 0.00377,
+     "spot_gib": 0.000472,
+     "spot_vcpu": 0.00415,
      "vcpu": 0.0419243
     },
     "c3d": {
      "gib": 0.004790139,
-     "spot_gib": 0.000431,
-     "spot_vcpu": 0.00322,
+     "spot_gib": 0.000474,
+     "spot_vcpu": 0.00354,
      "vcpu": 0.03576935
     },
     "c4": {
@@ -915,20 +915,20 @@
     },
     "e2": {
      "gib": 0.00353742,
-     "spot_gib": 0.001796,
-     "spot_vcpu": 0.01338,
+     "spot_gib": 0.001886,
+     "spot_vcpu": 0.01405,
      "vcpu": 0.0263922
     },
     "n1": {
      "gib": 0.005127,
-     "spot_gib": 0.001745,
-     "spot_vcpu": 0.01306,
+     "spot_gib": 0.001658,
+     "spot_vcpu": 0.01241,
      "vcpu": 0.03825
     },
     "n2": {
      "gib": 0.005127,
-     "spot_gib": 0.001927,
-     "spot_vcpu": 0.01436,
+     "spot_gib": 0.00212,
+     "spot_vcpu": 0.0158,
      "vcpu": 0.03825
     },
     "n2d": {
@@ -939,8 +939,8 @@
     },
     "n4": {
      "gib": 0.0042834,
-     "spot_gib": 0.002388,
-     "spot_vcpu": 0.02105,
+     "spot_gib": 0.002269,
+     "spot_vcpu": 0.02,
      "vcpu": 0.0377399
     },
     "t2d": {
@@ -961,44 +961,44 @@
    "vm": {
     "c3": {
      "gib": 0.00433613,
-     "spot_gib": 0.001909,
-     "spot_vcpu": 0.01682,
+     "spot_gib": 0.0021,
+     "spot_vcpu": 0.0185,
      "vcpu": 0.03815312
     },
     "c3d": {
      "gib": 0.004359255,
-     "spot_gib": 0.002314,
-     "spot_vcpu": 0.01726,
+     "spot_gib": 0.002545,
+     "spot_vcpu": 0.01899,
      "vcpu": 0.03255182
     },
     "c4": {
      "gib": 0.004336132,
-     "spot_gib": 0.001136,
-     "spot_vcpu": 0.01001,
+     "spot_gib": 0.00125,
+     "spot_vcpu": 0.01101,
      "vcpu": 0.03815312
     },
     "c4d": {
      "gib": 0.004132812,
-     "spot_gib": 0.001563368,
-     "spot_vcpu": 0.01363,
+     "spot_gib": 0.001484985,
+     "spot_vcpu": 0.01295,
      "vcpu": 0.0360098
     },
     "e2": {
      "gib": 0.00321816,
-     "spot_gib": 0.00102,
-     "spot_vcpu": 0.00762,
+     "spot_gib": 0.000969,
+     "spot_vcpu": 0.00724,
      "vcpu": 0.02401614
     },
     "n1": {
      "gib": 0.004664,
-     "spot_gib": 0.000902,
-     "spot_vcpu": 0.00672,
+     "spot_gib": 0.000857,
+     "spot_vcpu": 0.00638,
      "vcpu": 0.034806
     },
     "n2": {
      "gib": 0.004664,
-     "spot_gib": 0.002366,
-     "spot_vcpu": 0.01765,
+     "spot_gib": 0.002248,
+     "spot_vcpu": 0.01677,
      "vcpu": 0.034806
     },
     "n2d": {
@@ -1009,8 +1009,8 @@
     },
     "n4": {
      "gib": 0.003897894,
-     "spot_gib": 0.001619,
-     "spot_vcpu": 0.01424,
+     "spot_gib": 0.001538,
+     "spot_vcpu": 0.01353,
      "vcpu": 0.03434331
     },
     "t2d": {
@@ -1027,18 +1027,18 @@
     "vcpu": 0.0648
    },
    "local_ssd_gib": 0.000115068,
-   "spot_local_ssd_gib": 1.9589e-05,
+   "spot_local_ssd_gib": 1.863e-05,
    "vm": {
     "c3": {
      "gib": 0.0041349,
-     "spot_gib": 0.001314,
-     "spot_vcpu": 0.01156,
+     "spot_gib": 0.001248,
+     "spot_vcpu": 0.01098,
      "vcpu": 0.0363825
     },
     "c3d": {
      "gib": 0.00415695,
-     "spot_gib": 0.001673,
-     "spot_vcpu": 0.01249,
+     "spot_gib": 0.001589,
+     "spot_vcpu": 0.01187,
      "vcpu": 0.03104115
     },
     "c4": {
@@ -1049,14 +1049,14 @@
     },
     "c4d": {
      "gib": 0.003941016,
-     "spot_gib": 0.001490354,
-     "spot_vcpu": 0.013,
+     "spot_gib": 0.001576253,
+     "spot_vcpu": 0.01375,
      "vcpu": 0.0343387
     },
     "e2": {
      "gib": 0.003069707,
-     "spot_gib": 0.000858,
-     "spot_vcpu": 0.00642,
+     "spot_gib": 0.000901,
+     "spot_vcpu": 0.00674,
      "vcpu": 0.02290217
     },
     "n1": {
@@ -1066,8 +1066,8 @@
     },
     "n4": {
      "gib": 0.003717,
-     "spot_gib": 0.001681,
-     "spot_vcpu": 0.01482,
+     "spot_gib": 0.001597,
+     "spot_vcpu": 0.01408,
      "vcpu": 0.0327495
     }
    }
@@ -1078,48 +1078,48 @@
     "vcpu": 0.0648
    },
    "local_ssd_gib": 0.000129315,
-   "spot_local_ssd_gib": 3.4247e-05,
+   "spot_local_ssd_gib": 3.2603e-05,
    "vm": {
     "c3": {
      "gib": 0.00464684,
-     "spot_gib": 0.000418,
-     "spot_vcpu": 0.00368,
+     "spot_gib": 0.00046,
+     "spot_vcpu": 0.00405,
      "vcpu": 0.040887
     },
     "c3d": {
      "gib": 0.00467162,
-     "spot_gib": 0.00042,
-     "spot_vcpu": 0.00315,
+     "spot_gib": 0.000462,
+     "spot_vcpu": 0.00346,
      "vcpu": 0.03488434
     },
     "c4": {
      "gib": 0.00464684,
-     "spot_gib": 0.001092,
-     "spot_vcpu": 0.00961,
+     "spot_gib": 0.001147,
+     "spot_vcpu": 0.01009,
      "vcpu": 0.040887
     },
     "c4d": {
      "gib": 0.004428951,
-     "spot_gib": 0.001675037,
-     "spot_vcpu": 0.01461,
+     "spot_gib": 0.001842541,
+     "spot_vcpu": 0.01607,
      "vcpu": 0.0385901
     },
     "e2": {
      "gib": 0.00345,
-     "spot_gib": 0.00207,
-     "spot_vcpu": 0.01542,
+     "spot_gib": 0.001966,
+     "spot_vcpu": 0.01465,
      "vcpu": 0.025738
     },
     "n1": {
      "gib": 0.00499966,
-     "spot_gib": 0.000451,
-     "spot_vcpu": 0.00337,
+     "spot_gib": 0.000496,
+     "spot_vcpu": 0.00371,
      "vcpu": 0.03730098
     },
     "n2": {
      "gib": 0.00499966,
-     "spot_gib": 0.001346,
-     "spot_vcpu": 0.01005,
+     "spot_gib": 0.001413,
+     "spot_vcpu": 0.01055,
      "vcpu": 0.03730098
     },
     "n2d": {
@@ -1130,8 +1130,8 @@
     },
     "n4": {
      "gib": 0.0041772,
-     "spot_gib": 0.000923,
-     "spot_vcpu": 0.00815,
+     "spot_gib": 0.001015,
+     "spot_vcpu": 0.00897,
      "vcpu": 0.0368042
     },
     "t2d": {
@@ -1152,14 +1152,14 @@
    "vm": {
     "c3": {
      "gib": 0.00433613,
-     "spot_gib": 0.001885,
-     "spot_vcpu": 0.01657,
+     "spot_gib": 0.001791,
+     "spot_vcpu": 0.01574,
      "vcpu": 0.03815312
     },
     "c3d": {
      "gib": 0.004359255,
-     "spot_gib": 0.001279,
-     "spot_vcpu": 0.00956,
+     "spot_gib": 0.001343,
+     "spot_vcpu": 0.01004,
      "vcpu": 0.03255182
     },
     "c4": {
@@ -1176,20 +1176,20 @@
     },
     "e2": {
      "gib": 0.00321609,
-     "spot_gib": 0.001724,
-     "spot_vcpu": 0.01284,
+     "spot_gib": 0.00181,
+     "spot_vcpu": 0.01348,
      "vcpu": 0.02399337
     },
     "n1": {
      "gib": 0.004661,
-     "spot_gib": 0.002625,
-     "spot_vcpu": 0.01958,
+     "spot_gib": 0.002494,
+     "spot_vcpu": 0.0186,
      "vcpu": 0.034773
     },
     "n2": {
      "gib": 0.004661,
-     "spot_gib": 0.001043,
-     "spot_vcpu": 0.00781,
+     "spot_gib": 0.000991,
+     "spot_vcpu": 0.00742,
      "vcpu": 0.034773
     },
     "n2d": {
@@ -1200,8 +1200,8 @@
     },
     "n4": {
      "gib": 0.003897894,
-     "spot_gib": 0.000505,
-     "spot_vcpu": 0.00446,
+     "spot_gib": 0.00048,
+     "spot_vcpu": 0.00424,
      "vcpu": 0.03434331
     },
     "t2d": {
@@ -1218,18 +1218,18 @@
     "vcpu": 0.07776
    },
    "local_ssd_gib": 0.000131507,
-   "spot_local_ssd_gib": 2.4247e-05,
+   "spot_local_ssd_gib": 2.6712e-05,
    "vm": {
     "c3": {
      "gib": 0.00464664,
-     "spot_gib": 0.000864,
-     "spot_vcpu": 0.00762,
+     "spot_gib": 0.000821,
+     "spot_vcpu": 0.00724,
      "vcpu": 0.040885
     },
     "c3d": {
      "gib": 0.00467141,
-     "spot_gib": 0.00042,
-     "spot_vcpu": 0.00315,
+     "spot_gib": 0.000462,
+     "spot_vcpu": 0.00346,
      "vcpu": 0.0348828
     },
     "c4": {
@@ -1240,14 +1240,14 @@
     },
     "c4d": {
      "gib": 0.004428756,
-     "spot_gib": 0.002186138,
-     "spot_vcpu": 0.01906,
+     "spot_gib": 0.002076617,
+     "spot_vcpu": 0.01811,
      "vcpu": 0.0385884
     },
     "e2": {
      "gib": 0.00376612,
-     "spot_gib": 0.000717,
-     "spot_vcpu": 0.00536,
+     "spot_gib": 0.000681,
+     "spot_vcpu": 0.00509,
      "vcpu": 0.02810463
     },
     "n1": {
@@ -1258,14 +1258,14 @@
     },
     "n2": {
      "gib": 0.00545815,
-     "spot_gib": 0.000797,
-     "spot_vcpu": 0.00598,
+     "spot_gib": 0.000837,
+     "spot_vcpu": 0.00628,
      "vcpu": 0.04073134
     },
     "n2d": {
      "gib": 0.00474777,
-     "spot_gib": 0.001951,
-     "spot_vcpu": 0.01459,
+     "spot_gib": 0.001853,
+     "spot_vcpu": 0.01386,
      "vcpu": 0.03543682
     },
     "n4": {
@@ -1276,8 +1276,8 @@
     },
     "t2d": {
      "gib": 0.00474777,
-     "spot_gib": 0.002385,
-     "spot_vcpu": 0.01786,
+     "spot_gib": 0.002624,
+     "spot_vcpu": 0.01965,
      "vcpu": 0.03543682
     }
    }
@@ -1288,54 +1288,54 @@
     "vcpu": 0.07776
    },
    "local_ssd_gib": 0.000131507,
-   "spot_local_ssd_gib": 2.1918e-05,
+   "spot_local_ssd_gib": 2.0822e-05,
    "vm": {
     "c3": {
      "gib": 0.00508002,
-     "spot_gib": 0.000461,
-     "spot_vcpu": 0.00407,
+     "spot_gib": 0.000507,
+     "spot_vcpu": 0.00448,
      "vcpu": 0.0446985
     },
     "c3d": {
      "gib": 0.00510711,
-     "spot_gib": 0.00046,
-     "spot_vcpu": 0.00343,
+     "spot_gib": 0.000506,
+     "spot_vcpu": 0.00377,
      "vcpu": 0.03813627
     },
     "c4": {
      "gib": 0.00508002,
-     "spot_gib": 0.000769,
-     "spot_vcpu": 0.00676,
+     "spot_gib": 0.000846,
+     "spot_vcpu": 0.00744,
      "vcpu": 0.0446985
     },
     "c4d": {
      "gib": 0.00484182,
-     "spot_gib": 0.001831804,
-     "spot_vcpu": 0.01597,
+     "spot_gib": 0.00193703,
+     "spot_vcpu": 0.01688,
      "vcpu": 0.0421875
     },
     "e2": {
      "gib": 0.003771354,
-     "spot_gib": 0.001118,
-     "spot_vcpu": 0.00833,
+     "spot_gib": 0.001062,
+     "spot_vcpu": 0.00791,
      "vcpu": 0.02813695
     },
     "n1": {
      "gib": 0.00546573,
-     "spot_gib": 0.000492,
-     "spot_vcpu": 0.00367,
+     "spot_gib": 0.000541,
+     "spot_vcpu": 0.00404,
      "vcpu": 0.04077819
     },
     "n2": {
      "gib": 0.00546573,
-     "spot_gib": 0.000956,
-     "spot_vcpu": 0.00714,
+     "spot_gib": 0.000908,
+     "spot_vcpu": 0.00678,
      "vcpu": 0.04077819
     },
     "n2d": {
      "gib": 0.00475494,
-     "spot_gib": 0.000818,
-     "spot_vcpu": 0.00611,
+     "spot_gib": 0.000859,
+     "spot_vcpu": 0.00642,
      "vcpu": 0.03547758
     },
     "n4": {
@@ -1358,7 +1358,7 @@
     "vcpu": 0.07776
    },
    "local_ssd_gib": 0.000131507,
-   "spot_local_ssd_gib": 6.6164e-05,
+   "spot_local_ssd_gib": 6.2877e-05,
    "vm": {
     "c3": {
      "gib": 0.00448932,
@@ -1368,38 +1368,38 @@
     },
     "c3d": {
      "gib": 0.00451326,
-     "spot_gib": 0.001779,
-     "spot_vcpu": 0.01328,
+     "spot_gib": 0.001957,
+     "spot_vcpu": 0.01461,
      "vcpu": 0.03370182
     },
     "c4": {
      "gib": 0.00448932,
-     "spot_gib": 0.002261,
-     "spot_vcpu": 0.01992,
+     "spot_gib": 0.002487,
+     "spot_vcpu": 0.02191,
      "vcpu": 0.039501
     },
     "c4d": {
      "gib": 0.004278817,
-     "spot_gib": 0.001766305,
-     "spot_vcpu": 0.01542,
+     "spot_gib": 0.001854352,
+     "spot_vcpu": 0.01619,
      "vcpu": 0.037282
     },
     "e2": {
      "gib": 0.00376602,
-     "spot_gib": 0.001562,
-     "spot_vcpu": 0.01165,
+     "spot_gib": 0.001718,
+     "spot_vcpu": 0.01282,
      "vcpu": 0.0281037
     },
     "n1": {
      "gib": 0.005458,
-     "spot_gib": 0.002028,
-     "spot_vcpu": 0.01514,
+     "spot_gib": 0.001927,
+     "spot_vcpu": 0.01438,
      "vcpu": 0.04073
     },
     "n2": {
      "gib": 0.005458,
-     "spot_gib": 0.001138,
-     "spot_vcpu": 0.00848,
+     "spot_gib": 0.001195,
+     "spot_vcpu": 0.0089,
      "vcpu": 0.04073
     },
     "n2d": {
@@ -1410,8 +1410,8 @@
     },
     "n4": {
      "gib": 0.0040356,
-     "spot_gib": 0.001621,
-     "spot_vcpu": 0.01426,
+     "spot_gib": 0.001702,
+     "spot_vcpu": 0.01497,
      "vcpu": 0.0355566
     },
     "t2d": {
@@ -1432,20 +1432,20 @@
    "vm": {
     "c3": {
      "gib": 0.00464684,
-     "spot_gib": 0.001695,
-     "spot_vcpu": 0.01492,
+     "spot_gib": 0.00178,
+     "spot_vcpu": 0.01567,
      "vcpu": 0.040887
     },
     "c3d": {
      "gib": 0.00467162,
-     "spot_gib": 0.002789,
-     "spot_vcpu": 0.02082,
+     "spot_gib": 0.00265,
+     "spot_vcpu": 0.01978,
      "vcpu": 0.03488434
     },
     "c4": {
      "gib": 0.00464684,
-     "spot_gib": 0.002537,
-     "spot_vcpu": 0.02233,
+     "spot_gib": 0.002788,
+     "spot_vcpu": 0.02453,
      "vcpu": 0.040887
     },
     "c4d": {
@@ -1462,20 +1462,20 @@
     },
     "n1": {
      "gib": 0.005458,
-     "spot_gib": 0.002631,
-     "spot_vcpu": 0.01964,
+     "spot_gib": 0.002763,
+     "spot_vcpu": 0.02062,
      "vcpu": 0.04073
     },
     "n2": {
      "gib": 0.005458,
-     "spot_gib": 0.002571,
-     "spot_vcpu": 0.01919,
+     "spot_gib": 0.002828,
+     "spot_vcpu": 0.02111,
      "vcpu": 0.04073
     },
     "n2d": {
      "gib": 0.004748,
-     "spot_gib": 0.002707,
-     "spot_vcpu": 0.02019,
+     "spot_gib": 0.002572,
+     "spot_vcpu": 0.01918,
      "vcpu": 0.035435
     },
     "n4": {
@@ -1514,14 +1514,14 @@
     },
     "c4": {
      "gib": 0.0041349,
-     "spot_gib": 0.001885,
-     "spot_vcpu": 0.01659,
+     "spot_gib": 0.001979,
+     "spot_vcpu": 0.01742,
      "vcpu": 0.0363825
     },
     "c4d": {
      "gib": 0.003941016,
-     "spot_gib": 0.001871532,
-     "spot_vcpu": 0.01628,
+     "spot_gib": 0.001778116,
+     "spot_vcpu": 0.01547,
      "vcpu": 0.0343387
     },
     "e2": {
@@ -1538,20 +1538,20 @@
     },
     "n2": {
      "gib": 0.004664,
-     "spot_gib": 0.001643,
-     "spot_vcpu": 0.01226,
+     "spot_gib": 0.001725,
+     "spot_vcpu": 0.01287,
      "vcpu": 0.034802
     },
     "n2d": {
      "gib": 0.004058,
-     "spot_gib": 0.00187,
-     "spot_vcpu": 0.01396,
+     "spot_gib": 0.001776,
+     "spot_vcpu": 0.01326,
      "vcpu": 0.030278
     },
     "n4": {
      "gib": 0.003717,
-     "spot_gib": 0.00077,
-     "spot_vcpu": 0.00679,
+     "spot_gib": 0.000732,
+     "spot_vcpu": 0.00645,
      "vcpu": 0.0327495
     },
     "t2d": {
@@ -1566,8 +1566,8 @@
    "vm": {
     "c4d": {
      "gib": 0.004835814,
-     "spot_gib": 0.001829656,
-     "spot_vcpu": 0.01595,
+     "spot_gib": 0.001933809,
+     "spot_vcpu": 0.01686,
      "vcpu": 0.0421352
     }
    }
@@ -1578,18 +1578,18 @@
     "vcpu": 0.07776
    },
    "local_ssd_gib": 0.000142466,
-   "spot_local_ssd_gib": 2.5753e-05,
+   "spot_local_ssd_gib": 2.8356e-05,
    "vm": {
     "c3": {
      "gib": 0.00515851,
-     "spot_gib": 0.000464,
-     "spot_vcpu": 0.0041,
+     "spot_gib": 0.00051,
+     "spot_vcpu": 0.00451,
      "vcpu": 0.04539392
     },
     "c3d": {
      "gib": 0.005186566,
-     "spot_gib": 0.000467,
-     "spot_vcpu": 0.0035,
+     "spot_gib": 0.000514,
+     "spot_vcpu": 0.00385,
      "vcpu": 0.03872959
     },
     "c4": {
@@ -1606,32 +1606,32 @@
     },
     "e2": {
      "gib": 0.00382977,
-     "spot_gib": 0.001878,
-     "spot_vcpu": 0.01403,
+     "spot_gib": 0.001784,
+     "spot_vcpu": 0.01333,
      "vcpu": 0.02857225
     },
     "n1": {
      "gib": 0.00555,
-     "spot_gib": 0.001792,
-     "spot_vcpu": 0.01337,
+     "spot_gib": 0.001882,
+     "spot_vcpu": 0.01404,
      "vcpu": 0.041409
     },
     "n2": {
      "gib": 0.005551,
-     "spot_gib": 0.002116,
-     "spot_vcpu": 0.01579,
+     "spot_gib": 0.00201,
+     "spot_vcpu": 0.015,
      "vcpu": 0.041409
     },
     "n2d": {
      "gib": 0.004829,
-     "spot_gib": 0.002124,
-     "spot_vcpu": 0.01585,
+     "spot_gib": 0.00223,
+     "spot_vcpu": 0.01664,
      "vcpu": 0.036026
     },
     "n4": {
      "gib": 0.0046374,
-     "spot_gib": 0.002466,
-     "spot_vcpu": 0.02176,
+     "spot_gib": 0.002343,
+     "spot_vcpu": 0.02067,
      "vcpu": 0.0408589
     },
     "t2d": {
@@ -1648,18 +1648,18 @@
     "vcpu": 0.0648
    },
    "local_ssd_gib": 0.000127123,
-   "spot_local_ssd_gib": 6.8493e-05,
+   "spot_local_ssd_gib": 6.5068e-05,
    "vm": {
     "c3": {
      "gib": 0.00456808,
-     "spot_gib": 0.000453,
-     "spot_vcpu": 0.00399,
+     "spot_gib": 0.00043,
+     "spot_vcpu": 0.00379,
      "vcpu": 0.040194
     },
     "c3d": {
      "gib": 0.00459244,
-     "spot_gib": 0.000413,
-     "spot_vcpu": 0.00309,
+     "spot_gib": 0.000454,
+     "spot_vcpu": 0.0034,
      "vcpu": 0.03429308
     },
     "c4": {
@@ -1670,38 +1670,38 @@
     },
     "c4d": {
      "gib": 0.004353884,
-     "spot_gib": 0.00164712,
-     "spot_vcpu": 0.01436,
+     "spot_gib": 0.001564442,
+     "spot_vcpu": 0.01364,
      "vcpu": 0.0379361
     },
     "e2": {
      "gib": 0.003391,
-     "spot_gib": 0.001752,
-     "spot_vcpu": 0.01308,
+     "spot_gib": 0.00184,
+     "spot_vcpu": 0.01373,
      "vcpu": 0.025302
     },
     "n1": {
      "gib": 0.00491492,
-     "spot_gib": 0.000444,
-     "spot_vcpu": 0.00332,
+     "spot_gib": 0.000488,
+     "spot_vcpu": 0.00365,
      "vcpu": 0.03666876
     },
     "n2": {
      "gib": 0.00491492,
-     "spot_gib": 0.000671,
-     "spot_vcpu": 0.00502,
+     "spot_gib": 0.000738,
+     "spot_vcpu": 0.00552,
      "vcpu": 0.03666876
     },
     "n2d": {
      "gib": 0.00427576,
-     "spot_gib": 0.001034,
-     "spot_vcpu": 0.00768,
+     "spot_gib": 0.000982,
+     "spot_vcpu": 0.0073,
      "vcpu": 0.03190232
     },
     "n4": {
      "gib": 0.0041064,
-     "spot_gib": 0.000756,
-     "spot_vcpu": 0.00664,
+     "spot_gib": 0.000718,
+     "spot_vcpu": 0.00631,
      "vcpu": 0.0361804
     },
     "t2d": {
@@ -1722,32 +1722,32 @@
    "vm": {
     "c3": {
      "gib": 0.00456808,
-     "spot_gib": 0.000935,
-     "spot_vcpu": 0.0082,
+     "spot_gib": 0.000888,
+     "spot_vcpu": 0.00779,
      "vcpu": 0.040194
     },
     "c3d": {
      "gib": 0.00459244,
-     "spot_gib": 0.000413,
-     "spot_vcpu": 0.00309,
+     "spot_gib": 0.000454,
+     "spot_vcpu": 0.0034,
      "vcpu": 0.03429308
     },
     "c4": {
      "gib": 0.00456808,
-     "spot_gib": 0.000574,
-     "spot_vcpu": 0.00504,
+     "spot_gib": 0.000631,
+     "spot_vcpu": 0.00554,
      "vcpu": 0.040194
     },
     "c4d": {
      "gib": 0.004353884,
-     "spot_gib": 0.001721208,
-     "spot_vcpu": 0.01501,
+     "spot_gib": 0.001635309,
+     "spot_vcpu": 0.01426,
      "vcpu": 0.0379361
     },
     "e2": {
      "gib": 0.003391,
-     "spot_gib": 0.001905,
-     "spot_vcpu": 0.01422,
+     "spot_gib": 0.002,
+     "spot_vcpu": 0.01493,
      "vcpu": 0.025302
     },
     "n1": {
@@ -1758,20 +1758,20 @@
     },
     "n2": {
      "gib": 0.00491492,
-     "spot_gib": 0.001302,
-     "spot_vcpu": 0.00968,
+     "spot_gib": 0.001237,
+     "spot_vcpu": 0.0092,
      "vcpu": 0.03666876
     },
     "n2d": {
      "gib": 0.00427576,
-     "spot_gib": 0.002235,
-     "spot_vcpu": 0.01666,
+     "spot_gib": 0.002123,
+     "spot_vcpu": 0.01583,
      "vcpu": 0.03190232
     },
     "n4": {
      "gib": 0.0041064,
-     "spot_gib": 0.001539,
-     "spot_vcpu": 0.01354,
+     "spot_gib": 0.001462,
+     "spot_vcpu": 0.01286,
      "vcpu": 0.0361804
     },
     "t2d": {
@@ -1798,8 +1798,8 @@
     },
     "c3d": {
      "gib": 0.004810185,
-     "spot_gib": 0.000433,
-     "spot_vcpu": 0.00324,
+     "spot_gib": 0.000476,
+     "spot_vcpu": 0.00356,
      "vcpu": 0.03591905
     },
     "c4": {
@@ -1810,38 +1810,38 @@
     },
     "c4d": {
      "gib": 0.004560318,
-     "spot_gib": 0.001725503,
-     "spot_vcpu": 0.01504,
+     "spot_gib": 0.001824287,
+     "spot_vcpu": 0.0159,
      "vcpu": 0.0397348
     },
     "e2": {
      "gib": 0.003552089,
-     "spot_gib": 0.001922,
-     "spot_vcpu": 0.0143,
+     "spot_gib": 0.001826,
+     "spot_vcpu": 0.01358,
      "vcpu": 0.02650108
     },
     "n1": {
      "gib": 0.005147955,
-     "spot_gib": 0.000466,
-     "spot_vcpu": 0.00348,
+     "spot_gib": 0.000513,
+     "spot_vcpu": 0.00383,
      "vcpu": 0.03840737
     },
     "n2": {
      "gib": 0.005147955,
-     "spot_gib": 0.001109,
-     "spot_vcpu": 0.0083,
+     "spot_gib": 0.00122,
+     "spot_vcpu": 0.00913,
      "vcpu": 0.03840737
     },
     "n2d": {
      "gib": 0.00447849,
-     "spot_gib": 0.00143,
-     "spot_vcpu": 0.01067,
+     "spot_gib": 0.001358,
+     "spot_vcpu": 0.01014,
      "vcpu": 0.03341493
     },
     "n4": {
      "gib": 0.0043011,
-     "spot_gib": 0.002172,
-     "spot_vcpu": 0.01912,
+     "spot_gib": 0.002389,
+     "spot_vcpu": 0.02103,
      "vcpu": 0.03789585
     },
     "t2d": {
@@ -1858,30 +1858,30 @@
     "vcpu": 0.07776
    },
    "local_ssd_gib": 0.000175342,
-   "spot_local_ssd_gib": 4.0137e-05,
+   "spot_local_ssd_gib": 3.8082e-05,
    "vm": {
     "c3": {
      "gib": 0.0063008,
-     "spot_gib": 0.001071,
-     "spot_vcpu": 0.0094,
+     "spot_gib": 0.001017,
+     "spot_vcpu": 0.00893,
      "vcpu": 0.05544
     },
     "c3d": {
      "gib": 0.0063344,
-     "spot_gib": 0.001122,
-     "spot_vcpu": 0.00836,
+     "spot_gib": 0.001066,
+     "spot_vcpu": 0.00794,
      "vcpu": 0.0473008
     },
     "c4": {
      "gib": 0.0063008,
-     "spot_gib": 0.0008,
-     "spot_vcpu": 0.00707,
+     "spot_gib": 0.00076,
+     "spot_vcpu": 0.00672,
      "vcpu": 0.05544
     },
     "c4d": {
      "gib": 0.006005357,
-     "spot_gib": 0.002272038,
-     "spot_vcpu": 0.01981,
+     "spot_gib": 0.002158221,
+     "spot_vcpu": 0.01882,
      "vcpu": 0.0523256
     },
     "e2": {
@@ -1892,26 +1892,26 @@
     },
     "n1": {
      "gib": 0.0067792,
-     "spot_gib": 0.00061,
-     "spot_vcpu": 0.00455,
+     "spot_gib": 0.000671,
+     "spot_vcpu": 0.005,
      "vcpu": 0.0505776
     },
     "n2": {
      "gib": 0.0067792,
-     "spot_gib": 0.001173,
-     "spot_vcpu": 0.00876,
+     "spot_gib": 0.001114,
+     "spot_vcpu": 0.00832,
      "vcpu": 0.0505776
     },
     "n2d": {
      "gib": 0.0058976,
-     "spot_gib": 0.00108,
-     "spot_vcpu": 0.00804,
+     "spot_gib": 0.001026,
+     "spot_vcpu": 0.00764,
      "vcpu": 0.0440032
     },
     "n4": {
      "gib": 0.005664,
-     "spot_gib": 0.000972,
-     "spot_vcpu": 0.00857,
+     "spot_gib": 0.000923,
+     "spot_vcpu": 0.00814,
      "vcpu": 0.049904
     },
     "t2d": {
@@ -1928,12 +1928,12 @@
     "vcpu": 0.0648
    },
    "local_ssd_gib": 0.000120548,
-   "spot_local_ssd_gib": 6.726e-05,
+   "spot_local_ssd_gib": 6.3836e-05,
    "vm": {
     "c3": {
      "gib": 0.0043318,
-     "spot_gib": 0.000435,
-     "spot_vcpu": 0.00382,
+     "spot_gib": 0.000413,
+     "spot_vcpu": 0.00363,
      "vcpu": 0.038115
     },
     "c3d": {
@@ -1944,20 +1944,20 @@
     },
     "c4": {
      "gib": 0.0043318,
-     "spot_gib": 0.000552,
-     "spot_vcpu": 0.00487,
+     "spot_gib": 0.000524,
+     "spot_vcpu": 0.00463,
      "vcpu": 0.038115
     },
     "c4d": {
      "gib": 0.004128683,
-     "spot_gib": 0.001562294,
-     "spot_vcpu": 0.01362,
+     "spot_gib": 0.001483911,
+     "spot_vcpu": 0.01294,
      "vcpu": 0.0359739
     },
     "e2": {
      "gib": 0.003215883,
-     "spot_gib": 0.001808,
-     "spot_vcpu": 0.01346,
+     "spot_gib": 0.001718,
+     "spot_vcpu": 0.01279,
      "vcpu": 0.02399275
     },
     "n1": {
@@ -1968,20 +1968,20 @@
     },
     "n2": {
      "gib": 0.0046607,
-     "spot_gib": 0.002523,
-     "spot_vcpu": 0.01882,
+     "spot_gib": 0.002649,
+     "spot_vcpu": 0.01976,
      "vcpu": 0.0347721
     },
     "n2d": {
      "gib": 0.0040546,
-     "spot_gib": 0.00114,
-     "spot_vcpu": 0.0085,
+     "spot_gib": 0.001197,
+     "spot_vcpu": 0.00893,
      "vcpu": 0.0302522
     },
     "n4": {
      "gib": 0.003894,
-     "spot_gib": 0.001012,
-     "spot_vcpu": 0.00893,
+     "spot_gib": 0.000961,
+     "spot_vcpu": 0.00848,
      "vcpu": 0.034309
     },
     "t2d": {
@@ -1998,48 +1998,48 @@
     "vcpu": 0.07776
    },
    "local_ssd_gib": 0.000120548,
-   "spot_local_ssd_gib": 5.0685e-05,
+   "spot_local_ssd_gib": 4.8219e-05,
    "vm": {
     "c3": {
      "gib": 0.00433613,
-     "spot_gib": 0.001011,
-     "spot_vcpu": 0.00889,
+     "spot_gib": 0.00096,
+     "spot_vcpu": 0.00845,
      "vcpu": 0.03815312
     },
     "c3d": {
      "gib": 0.004359255,
-     "spot_gib": 0.000392,
-     "spot_vcpu": 0.00293,
+     "spot_gib": 0.000431,
+     "spot_vcpu": 0.00322,
      "vcpu": 0.03255182
     },
     "c4": {
      "gib": 0.004336132,
-     "spot_gib": 0.000969,
-     "spot_vcpu": 0.00854,
+     "spot_gib": 0.000921,
+     "spot_vcpu": 0.00811,
      "vcpu": 0.03815312
     },
     "c4d": {
      "gib": 0.004132812,
-     "spot_gib": 0.001563368,
-     "spot_vcpu": 0.01363,
+     "spot_gib": 0.001484985,
+     "spot_vcpu": 0.01295,
      "vcpu": 0.0360098
     },
     "e2": {
      "gib": 0.00321816,
-     "spot_gib": 0.001141,
-     "spot_vcpu": 0.00852,
+     "spot_gib": 0.001255,
+     "spot_vcpu": 0.00937,
      "vcpu": 0.02401338
     },
     "n1": {
      "gib": 0.004664,
-     "spot_gib": 0.002639,
-     "spot_vcpu": 0.0197,
+     "spot_gib": 0.002507,
+     "spot_vcpu": 0.01872,
      "vcpu": 0.034802
     },
     "n2": {
      "gib": 0.004664,
-     "spot_gib": 0.002218,
-     "spot_vcpu": 0.01656,
+     "spot_gib": 0.002329,
+     "spot_vcpu": 0.01739,
      "vcpu": 0.034802
     },
     "n2d": {
@@ -2050,8 +2050,8 @@
     },
     "n4": {
      "gib": 0.003897894,
-     "spot_gib": 0.000721,
-     "spot_vcpu": 0.00636,
+     "spot_gib": 0.000685,
+     "spot_vcpu": 0.00604,
      "vcpu": 0.03434331
     },
     "t2d": {
@@ -2072,14 +2072,14 @@
    "vm": {
     "c3": {
      "gib": 0.00433613,
-     "spot_gib": 0.000754,
-     "spot_vcpu": 0.00663,
+     "spot_gib": 0.000716,
+     "spot_vcpu": 0.0063,
      "vcpu": 0.03815312
     },
     "c3d": {
      "gib": 0.004359255,
-     "spot_gib": 0.000392,
-     "spot_vcpu": 0.00293,
+     "spot_gib": 0.000431,
+     "spot_vcpu": 0.00322,
      "vcpu": 0.03255182
     },
     "c4": {
@@ -2090,20 +2090,20 @@
     },
     "c4d": {
      "gib": 0.004132812,
-     "spot_gib": 0.001563368,
-     "spot_vcpu": 0.01363,
+     "spot_gib": 0.001484985,
+     "spot_vcpu": 0.01295,
      "vcpu": 0.0360098
     },
     "e2": {
      "gib": 0.00321816,
-     "spot_gib": 0.000732,
-     "spot_vcpu": 0.00549,
+     "spot_gib": 0.000695,
+     "spot_vcpu": 0.00522,
      "vcpu": 0.02401338
     },
     "n1": {
      "gib": 0.004664,
-     "spot_gib": 0.002241,
-     "spot_vcpu": 0.01671,
+     "spot_gib": 0.002129,
+     "spot_vcpu": 0.01587,
      "vcpu": 0.034802
     },
     "n2": {
@@ -2114,20 +2114,20 @@
     },
     "n2d": {
      "gib": 0.004058,
-     "spot_gib": 0.002181,
-     "spot_vcpu": 0.01625,
+     "spot_gib": 0.002072,
+     "spot_vcpu": 0.01544,
      "vcpu": 0.030278
     },
     "n4": {
      "gib": 0.003897894,
-     "spot_gib": 0.001506,
-     "spot_vcpu": 0.01324,
+     "spot_gib": 0.001431,
+     "spot_vcpu": 0.01258,
      "vcpu": 0.03434331
     },
     "t2d": {
      "gib": 0.004058,
-     "spot_gib": 0.000864,
-     "spot_vcpu": 0.00645,
+     "spot_gib": 0.00095,
+     "spot_vcpu": 0.0071,
      "vcpu": 0.030278
     }
    }
@@ -2138,30 +2138,30 @@
     "vcpu": 0.0648
    },
    "local_ssd_gib": 0.000119452,
-   "spot_local_ssd_gib": 2.0137e-05,
+   "spot_local_ssd_gib": 1.9178e-05,
    "vm": {
     "c3d": {
      "gib": 0.00431531,
-     "spot_gib": 0.000906,
-     "spot_vcpu": 0.00676,
+     "spot_gib": 0.000861,
+     "spot_vcpu": 0.00642,
      "vcpu": 0.03222367
     },
     "c4": {
      "gib": 0.00429242,
-     "spot_gib": 0.001082,
-     "spot_vcpu": 0.00951,
+     "spot_gib": 0.001028,
+     "spot_vcpu": 0.00903,
      "vcpu": 0.0377685
     },
     "c4d": {
      "gib": 0.00409115,
-     "spot_gib": 0.001547262,
-     "spot_vcpu": 0.01349,
+     "spot_gib": 0.001636383,
+     "spot_vcpu": 0.01427,
      "vcpu": 0.0356468
     },
     "e2": {
      "gib": 0.003186648,
-     "spot_gib": 0.000982,
-     "spot_vcpu": 0.00732,
+     "spot_gib": 0.00108,
+     "spot_vcpu": 0.00805,
      "vcpu": 0.02377463
     },
     "n1": {
@@ -2171,8 +2171,8 @@
     },
     "n4": {
      "gib": 0.0038586,
-     "spot_gib": 0.001029,
-     "spot_vcpu": 0.00905,
+     "spot_gib": 0.001132,
+     "spot_vcpu": 0.00996,
      "vcpu": 0.0339971
     }
    }
@@ -2183,7 +2183,7 @@
     "vcpu": 0.07776
    },
    "local_ssd_gib": 0.000164384,
-   "spot_local_ssd_gib": 5.2192e-05,
+   "spot_local_ssd_gib": 5.4795e-05,
    "vm": {
     "c3": {
      "gib": 0.00625315,
@@ -2193,50 +2193,50 @@
     },
     "c3d": {
      "gib": 0.006286496,
-     "spot_gib": 0.000596,
-     "spot_vcpu": 0.00446,
+     "spot_gib": 0.000656,
+     "spot_vcpu": 0.00491,
      "vcpu": 0.04694309
     },
     "c4": {
      "gib": 0.00625315,
-     "spot_gib": 0.002276,
-     "spot_vcpu": 0.02004,
+     "spot_gib": 0.00239,
+     "spot_vcpu": 0.02104,
      "vcpu": 0.05502074
     },
     "c4d": {
      "gib": 0.005959941,
-     "spot_gib": 0.002254858,
-     "spot_vcpu": 0.01966,
+     "spot_gib": 0.002383707,
+     "spot_vcpu": 0.02079,
      "vcpu": 0.0519299
     },
     "e2": {
      "gib": 0.00464025,
-     "spot_gib": 0.000961,
-     "spot_vcpu": 0.00717,
+     "spot_gib": 0.001009,
+     "spot_vcpu": 0.00753,
      "vcpu": 0.0346242
     },
     "n1": {
      "gib": 0.006725,
-     "spot_gib": 0.001916,
-     "spot_vcpu": 0.01431,
+     "spot_gib": 0.002012,
+     "spot_vcpu": 0.01503,
      "vcpu": 0.05018
     },
     "n2": {
      "gib": 0.006725,
-     "spot_gib": 0.001703,
-     "spot_vcpu": 0.01273,
+     "spot_gib": 0.001618,
+     "spot_vcpu": 0.01209,
      "vcpu": 0.05018
     },
     "n2d": {
      "gib": 0.005851,
-     "spot_gib": 0.001725,
-     "spot_vcpu": 0.01288,
+     "spot_gib": 0.001811,
+     "spot_vcpu": 0.01352,
      "vcpu": 0.043657
     },
     "n4": {
      "gib": 0.005621166,
-     "spot_gib": 0.000814,
-     "spot_vcpu": 0.00718,
+     "spot_gib": 0.000773,
+     "spot_vcpu": 0.00682,
      "vcpu": 0.0495266
     },
     "t2d": {
@@ -2253,18 +2253,18 @@
     "vcpu": 0.07776
    },
    "local_ssd_gib": 0.000156712,
-   "spot_local_ssd_gib": 3.274e-05,
+   "spot_local_ssd_gib": 3.1096e-05,
    "vm": {
     "c3": {
      "gib": 0.00563134,
-     "spot_gib": 0.000507,
-     "spot_vcpu": 0.00447,
+     "spot_gib": 0.000558,
+     "spot_vcpu": 0.00492,
      "vcpu": 0.0495495
     },
     "c3d": {
      "gib": 0.00566137,
-     "spot_gib": 0.00051,
-     "spot_vcpu": 0.0038,
+     "spot_gib": 0.000561,
+     "spot_vcpu": 0.00418,
      "vcpu": 0.04227509
     },
     "c4": {
@@ -2275,38 +2275,38 @@
     },
     "c4d": {
      "gib": 0.005367289,
-     "spot_gib": 0.002030446,
-     "spot_vcpu": 0.0177,
+     "spot_gib": 0.00214641,
+     "spot_vcpu": 0.01872,
      "vcpu": 0.046766
     },
     "e2": {
      "gib": 0.004180647,
-     "spot_gib": 0.002422,
-     "spot_vcpu": 0.0181,
+     "spot_gib": 0.002301,
+     "spot_vcpu": 0.01719,
      "vcpu": 0.031190573
     },
     "n1": {
      "gib": 0.00605891,
-     "spot_gib": 0.000546,
-     "spot_vcpu": 0.00407,
+     "spot_gib": 0.000601,
+     "spot_vcpu": 0.00448,
      "vcpu": 0.04520373
     },
     "n2": {
      "gib": 0.00605891,
-     "spot_gib": 0.001621,
-     "spot_vcpu": 0.01211,
+     "spot_gib": 0.00154,
+     "spot_vcpu": 0.0115,
      "vcpu": 0.04520373
     },
     "n2d": {
      "gib": 0.00527098,
-     "spot_gib": 0.001096,
-     "spot_vcpu": 0.00817,
+     "spot_gib": 0.001206,
+     "spot_vcpu": 0.00899,
      "vcpu": 0.03932786
     },
     "n4": {
      "gib": 0.0050622,
-     "spot_gib": 0.000804,
-     "spot_vcpu": 0.00709,
+     "spot_gib": 0.000884,
+     "spot_vcpu": 0.0078,
      "vcpu": 0.0446017
     },
     "t2d": {
@@ -2327,14 +2327,14 @@
    "vm": {
     "c3": {
      "gib": 0.003938,
-     "spot_gib": 0.001394,
-     "spot_vcpu": 0.01228,
+     "spot_gib": 0.001324,
+     "spot_vcpu": 0.01167,
      "vcpu": 0.03465
     },
     "c3d": {
      "gib": 0.003959,
-     "spot_gib": 0.000953,
-     "spot_vcpu": 0.00709,
+     "spot_gib": 0.001001,
+     "spot_vcpu": 0.00744,
      "vcpu": 0.029563
     },
     "c4": {
@@ -2345,8 +2345,8 @@
     },
     "c4d": {
      "gib": 0.003753348,
-     "spot_gib": 0.001660005,
-     "spot_vcpu": 0.01445,
+     "spot_gib": 0.001577327,
+     "spot_vcpu": 0.01373,
      "vcpu": 0.0327035
     },
     "e2": {
@@ -2357,8 +2357,8 @@
     },
     "n1": {
      "gib": 0.004237,
-     "spot_gib": 0.002275,
-     "spot_vcpu": 0.01698,
+     "spot_gib": 0.002161,
+     "spot_vcpu": 0.01613,
      "vcpu": 0.031611
     },
     "n2": {
@@ -2369,14 +2369,14 @@
     },
     "n2d": {
      "gib": 0.003686,
-     "spot_gib": 0.002048,
-     "spot_vcpu": 0.01529,
+     "spot_gib": 0.001946,
+     "spot_vcpu": 0.01452,
      "vcpu": 0.027502
     },
     "n4": {
      "gib": 0.00354,
-     "spot_gib": 0.002018,
-     "spot_vcpu": 0.01777,
+     "spot_gib": 0.002119,
+     "spot_vcpu": 0.01866,
      "vcpu": 0.03119
     },
     "t2d": {
@@ -2397,14 +2397,14 @@
    "vm": {
     "c3": {
      "gib": 0.003938,
-     "spot_gib": 0.001394,
-     "spot_vcpu": 0.01228,
+     "spot_gib": 0.001324,
+     "spot_vcpu": 0.01167,
      "vcpu": 0.03465
     },
     "c3d": {
      "gib": 0.003959,
-     "spot_gib": 0.000953,
-     "spot_vcpu": 0.00709,
+     "spot_gib": 0.001001,
+     "spot_vcpu": 0.00744,
      "vcpu": 0.029563
     },
     "c4": {
@@ -2415,8 +2415,8 @@
     },
     "c4d": {
      "gib": 0.003753348,
-     "spot_gib": 0.001660005,
-     "spot_vcpu": 0.01445,
+     "spot_gib": 0.001577327,
+     "spot_vcpu": 0.01373,
      "vcpu": 0.0327035
     },
     "e2": {
@@ -2427,8 +2427,8 @@
     },
     "n1": {
      "gib": 0.004237,
-     "spot_gib": 0.002275,
-     "spot_vcpu": 0.01698,
+     "spot_gib": 0.002161,
+     "spot_vcpu": 0.01613,
      "vcpu": 0.031611
     },
     "n2": {
@@ -2439,14 +2439,14 @@
     },
     "n2d": {
      "gib": 0.003686,
-     "spot_gib": 0.002048,
-     "spot_vcpu": 0.01529,
+     "spot_gib": 0.001946,
+     "spot_vcpu": 0.01452,
      "vcpu": 0.027502
     },
     "n4": {
      "gib": 0.00354,
-     "spot_gib": 0.002018,
-     "spot_vcpu": 0.01777,
+     "spot_gib": 0.002119,
+     "spot_vcpu": 0.01866,
      "vcpu": 0.03119
     },
     "t2d": {
@@ -2467,14 +2467,14 @@
    "vm": {
     "c3": {
      "gib": 0.003938,
-     "spot_gib": 0.000892,
-     "spot_vcpu": 0.00785,
+     "spot_gib": 0.000847,
+     "spot_vcpu": 0.00746,
      "vcpu": 0.03465
     },
     "c3d": {
      "gib": 0.003959,
-     "spot_gib": 0.001858,
-     "spot_vcpu": 0.01392,
+     "spot_gib": 0.001951,
+     "spot_vcpu": 0.01462,
      "vcpu": 0.029563
     },
     "c4": {
@@ -2485,8 +2485,8 @@
     },
     "c4d": {
      "gib": 0.003753348,
-     "spot_gib": 0.002080912,
-     "spot_vcpu": 0.01811,
+     "spot_gib": 0.001976759,
+     "spot_vcpu": 0.0172,
      "vcpu": 0.0327035
     },
     "e2": {
@@ -2497,32 +2497,32 @@
     },
     "n1": {
      "gib": 0.004771,
-     "spot_gib": 0.002332,
-     "spot_vcpu": 0.01738,
+     "spot_gib": 0.002215,
+     "spot_vcpu": 0.01651,
      "vcpu": 0.035605
     },
     "n2": {
      "gib": 0.004771,
-     "spot_gib": 0.001302,
-     "spot_vcpu": 0.00972,
+     "spot_gib": 0.001237,
+     "spot_vcpu": 0.00923,
      "vcpu": 0.035605
     },
     "n2d": {
      "gib": 0.004151,
-     "spot_gib": 0.002491,
-     "spot_vcpu": 0.01859,
+     "spot_gib": 0.002366,
+     "spot_vcpu": 0.01766,
      "vcpu": 0.030976
     },
     "n4": {
      "gib": 0.00354,
-     "spot_gib": 0.002066,
-     "spot_vcpu": 0.01822,
+     "spot_gib": 0.002124,
+     "spot_vcpu": 0.01871,
      "vcpu": 0.03119
     },
     "t2d": {
      "gib": 0.004151,
-     "spot_gib": 0.002335,
-     "spot_vcpu": 0.01742,
+     "spot_gib": 0.002491,
+     "spot_vcpu": 0.01858,
      "vcpu": 0.030976
     }
    }
@@ -2537,56 +2537,56 @@
    "vm": {
     "c3": {
      "gib": 0.003938,
-     "spot_gib": 0.001457,
-     "spot_vcpu": 0.01283,
+     "spot_gib": 0.001384,
+     "spot_vcpu": 0.01219,
      "vcpu": 0.03465
     },
     "c3d": {
      "gib": 0.004459022,
-     "spot_gib": 0.001481,
-     "spot_vcpu": 0.01106,
+     "spot_gib": 0.001629,
+     "spot_vcpu": 0.01217,
      "vcpu": 0.03329681
     },
     "c4": {
      "gib": 0.003938,
-     "spot_gib": 0.002118,
-     "spot_vcpu": 0.01863,
+     "spot_gib": 0.00233,
+     "spot_vcpu": 0.02049,
      "vcpu": 0.03465
     },
     "c4d": {
      "gib": 0.003753348,
-     "spot_gib": 0.001482837,
-     "spot_vcpu": 0.01294,
+     "spot_gib": 0.001408749,
+     "spot_vcpu": 0.01229,
      "vcpu": 0.0327035
     },
     "e2": {
      "gib": 0.00292353,
-     "spot_gib": 0.001464,
-     "spot_vcpu": 0.01095,
+     "spot_gib": 0.001391,
+     "spot_vcpu": 0.0104,
      "vcpu": 0.02181159
     },
     "n1": {
      "gib": 0.004237,
-     "spot_gib": 0.000381,
-     "spot_vcpu": 0.00286,
+     "spot_gib": 0.000419,
+     "spot_vcpu": 0.00315,
      "vcpu": 0.031611
     },
     "n2": {
      "gib": 0.004237,
-     "spot_gib": 0.002294,
-     "spot_vcpu": 0.01712,
+     "spot_gib": 0.002523,
+     "spot_vcpu": 0.01883,
      "vcpu": 0.031611
     },
     "n2d": {
      "gib": 0.003686,
-     "spot_gib": 0.001124,
-     "spot_vcpu": 0.00839,
+     "spot_gib": 0.00118,
+     "spot_vcpu": 0.00881,
      "vcpu": 0.027502
     },
     "n4": {
      "gib": 0.00354,
-     "spot_gib": 0.001121,
-     "spot_vcpu": 0.00993,
+     "spot_gib": 0.001177,
+     "spot_vcpu": 0.01043,
      "vcpu": 0.03119
     },
     "t2d": {
@@ -2605,8 +2605,8 @@
    "vm": {
     "c4d": {
      "gib": 0.003753348,
-     "spot_gib": 0.001643899,
-     "spot_vcpu": 0.01433,
+     "spot_gib": 0.001808181,
+     "spot_vcpu": 0.01576,
      "vcpu": 0.0327035
     }
    }
@@ -2621,44 +2621,44 @@
    "vm": {
     "c3": {
      "gib": 0.00464684,
-     "spot_gib": 0.000458,
-     "spot_vcpu": 0.00403,
+     "spot_gib": 0.000435,
+     "spot_vcpu": 0.00383,
      "vcpu": 0.040887
     },
     "c3d": {
      "gib": 0.00467162,
-     "spot_gib": 0.00042,
-     "spot_vcpu": 0.00315,
+     "spot_gib": 0.000462,
+     "spot_vcpu": 0.00346,
      "vcpu": 0.03488434
     },
     "c4": {
      "gib": 0.00464684,
-     "spot_gib": 0.000959,
-     "spot_vcpu": 0.00843,
+     "spot_gib": 0.000911,
+     "spot_vcpu": 0.00801,
      "vcpu": 0.040887
     },
     "c4d": {
      "gib": 0.004428951,
-     "spot_gib": 0.001675037,
-     "spot_vcpu": 0.01461,
+     "spot_gib": 0.001771674,
+     "spot_vcpu": 0.01545,
      "vcpu": 0.0385901
     },
     "e2": {
      "gib": 0.003449765,
-     "spot_gib": 0.001255,
-     "spot_vcpu": 0.00935,
+     "spot_gib": 0.001381,
+     "spot_vcpu": 0.01028,
      "vcpu": 0.02573768
     },
     "n1": {
      "gib": 0.00499966,
-     "spot_gib": 0.000451,
-     "spot_vcpu": 0.00336,
+     "spot_gib": 0.000496,
+     "spot_vcpu": 0.0037,
      "vcpu": 0.03730098
     },
     "n2": {
      "gib": 0.00499966,
-     "spot_gib": 0.00093,
-     "spot_vcpu": 0.00695,
+     "spot_gib": 0.001023,
+     "spot_vcpu": 0.00764,
      "vcpu": 0.03730098
     },
     "n2d": {
@@ -2669,8 +2669,8 @@
     },
     "n4": {
      "gib": 0.0041772,
-     "spot_gib": 0.000805,
-     "spot_vcpu": 0.00711,
+     "spot_gib": 0.000765,
+     "spot_vcpu": 0.00675,
      "vcpu": 0.0368042
     },
     "t2d": {
@@ -2691,14 +2691,14 @@
    "vm": {
     "c3": {
      "gib": 0.003938,
-     "spot_gib": 0.001394,
-     "spot_vcpu": 0.01228,
+     "spot_gib": 0.001324,
+     "spot_vcpu": 0.01167,
      "vcpu": 0.03465
     },
     "c3d": {
      "gib": 0.003959,
-     "spot_gib": 0.000953,
-     "spot_vcpu": 0.00709,
+     "spot_gib": 0.001001,
+     "spot_vcpu": 0.00744,
      "vcpu": 0.029563
     },
     "c4": {
@@ -2709,8 +2709,8 @@
     },
     "c4d": {
      "gib": 0.003753348,
-     "spot_gib": 0.001660005,
-     "spot_vcpu": 0.01445,
+     "spot_gib": 0.001577327,
+     "spot_vcpu": 0.01373,
      "vcpu": 0.0327035
     },
     "e2": {
@@ -2721,8 +2721,8 @@
     },
     "n1": {
      "gib": 0.004237,
-     "spot_gib": 0.002275,
-     "spot_vcpu": 0.01698,
+     "spot_gib": 0.002161,
+     "spot_vcpu": 0.01613,
      "vcpu": 0.031611
     },
     "n2": {
@@ -2733,14 +2733,14 @@
     },
     "n2d": {
      "gib": 0.003686,
-     "spot_gib": 0.002048,
-     "spot_vcpu": 0.01529,
+     "spot_gib": 0.001946,
+     "spot_vcpu": 0.01452,
      "vcpu": 0.027502
     },
     "n4": {
      "gib": 0.00354,
-     "spot_gib": 0.002018,
-     "spot_vcpu": 0.01777,
+     "spot_gib": 0.002119,
+     "spot_vcpu": 0.01866,
      "vcpu": 0.03119
     },
     "t2d": {
@@ -2761,44 +2761,44 @@
    "vm": {
     "c3": {
      "gib": 0.00473387,
-     "spot_gib": 0.001487,
-     "spot_vcpu": 0.0131,
+     "spot_gib": 0.001413,
+     "spot_vcpu": 0.01244,
      "vcpu": 0.04165277
     },
     "c3d": {
      "gib": 0.004759114,
-     "spot_gib": 0.001333,
-     "spot_vcpu": 0.00996,
+     "spot_gib": 0.001466,
+     "spot_vcpu": 0.01096,
      "vcpu": 0.03553768
     },
     "c4": {
      "gib": 0.00473387,
-     "spot_gib": 0.001413,
-     "spot_vcpu": 0.01242,
+     "spot_gib": 0.001342,
+     "spot_vcpu": 0.0118,
      "vcpu": 0.04165277
     },
     "c4d": {
      "gib": 0.0045119,
-     "spot_gib": 0.00170725,
-     "spot_vcpu": 0.01488,
+     "spot_gib": 0.00162135,
+     "spot_vcpu": 0.01414,
      "vcpu": 0.0393129
     },
     "e2": {
      "gib": 0.00351141,
-     "spot_gib": 0.001105,
-     "spot_vcpu": 0.00825,
+     "spot_gib": 0.001216,
+     "spot_vcpu": 0.00908,
      "vcpu": 0.0261993
     },
     "n1": {
      "gib": 0.005089,
-     "spot_gib": 0.002436,
-     "spot_vcpu": 0.01821,
+     "spot_gib": 0.002314,
+     "spot_vcpu": 0.0173,
      "vcpu": 0.03797
     },
     "n2": {
      "gib": 0.005089,
-     "spot_gib": 0.001795,
-     "spot_vcpu": 0.01338,
+     "spot_gib": 0.001885,
+     "spot_vcpu": 0.01405,
      "vcpu": 0.03797
     },
     "n2d": {
@@ -2827,7 +2827,7 @@
     "vcpu": 0.07776
    },
    "local_ssd_gib": 0.000131507,
-   "spot_local_ssd_gib": 7.7945e-05,
+   "spot_local_ssd_gib": 7.8904e-05,
    "vm": {
     "c3": {
      "gib": 0.00473387,
@@ -2837,50 +2837,50 @@
     },
     "c3d": {
      "gib": 0.004759114,
-     "spot_gib": 0.000428,
-     "spot_vcpu": 0.0032,
+     "spot_gib": 0.000471,
+     "spot_vcpu": 0.00352,
      "vcpu": 0.03553768
     },
     "c4": {
      "gib": 0.00473387,
-     "spot_gib": 0.001611,
-     "spot_vcpu": 0.01418,
+     "spot_gib": 0.00153,
+     "spot_vcpu": 0.01347,
      "vcpu": 0.04165277
     },
     "c4d": {
      "gib": 0.0045119,
-     "spot_gib": 0.00162135,
-     "spot_vcpu": 0.01414,
+     "spot_gib": 0.001783485,
+     "spot_vcpu": 0.01555,
      "vcpu": 0.0393129
     },
     "e2": {
      "gib": 0.00351141,
-     "spot_gib": 0.001158,
-     "spot_vcpu": 0.00864,
+     "spot_gib": 0.001274,
+     "spot_vcpu": 0.0095,
      "vcpu": 0.0261993
     },
     "n1": {
      "gib": 0.005089,
-     "spot_gib": 0.002132,
-     "spot_vcpu": 0.01588,
+     "spot_gib": 0.002025,
+     "spot_vcpu": 0.01509,
      "vcpu": 0.03797
     },
     "n2": {
      "gib": 0.005089,
-     "spot_gib": 0.002037,
-     "spot_vcpu": 0.01518,
+     "spot_gib": 0.001935,
+     "spot_vcpu": 0.01442,
      "vcpu": 0.03797
     },
     "n2d": {
      "gib": 0.004427,
-     "spot_gib": 0.001582,
-     "spot_vcpu": 0.01182,
+     "spot_gib": 0.001661,
+     "spot_vcpu": 0.01241,
      "vcpu": 0.033034
     },
     "n4": {
      "gib": 0.004255434,
-     "spot_gib": 0.000779,
-     "spot_vcpu": 0.00683,
+     "spot_gib": 0.00074,
+     "spot_vcpu": 0.00649,
      "vcpu": 0.0374935
     },
     "t2d": {
@@ -2901,14 +2901,14 @@
    "vm": {
     "c3": {
      "gib": 0.00443537,
-     "spot_gib": 0.002079,
-     "spot_vcpu": 0.01825,
+     "spot_gib": 0.002287,
+     "spot_vcpu": 0.02008,
      "vcpu": 0.0390263
     },
     "c3d": {
      "gib": 0.004459022,
-     "spot_gib": 0.000941,
-     "spot_vcpu": 0.007,
+     "spot_gib": 0.000894,
+     "spot_vcpu": 0.00665,
      "vcpu": 0.03329681
     },
     "c4": {
@@ -2919,38 +2919,38 @@
     },
     "c4d": {
      "gib": 0.004227397,
-     "spot_gib": 0.000777389,
-     "spot_vcpu": 0.00678,
+     "spot_gib": 0.000738734,
+     "spot_vcpu": 0.00644,
      "vcpu": 0.036834
     },
     "e2": {
      "gib": 0.00329199,
-     "spot_gib": 0.000455,
-     "spot_vcpu": 0.00338,
+     "spot_gib": 0.000432,
+     "spot_vcpu": 0.00321,
      "vcpu": 0.02456745
     },
     "n1": {
      "gib": 0.004771,
-     "spot_gib": 0.001509,
-     "spot_vcpu": 0.01125,
+     "spot_gib": 0.001434,
+     "spot_vcpu": 0.01069,
      "vcpu": 0.035605
     },
     "n2": {
      "gib": 0.004771,
-     "spot_gib": 0.002765,
-     "spot_vcpu": 0.02063,
+     "spot_gib": 0.002627,
+     "spot_vcpu": 0.0196,
      "vcpu": 0.035603
     },
     "n2d": {
      "gib": 0.004151,
-     "spot_gib": 0.001283,
-     "spot_vcpu": 0.00959,
+     "spot_gib": 0.001219,
+     "spot_vcpu": 0.00911,
      "vcpu": 0.030976
     },
     "n4": {
      "gib": 0.003987102,
-     "spot_gib": 0.001428,
-     "spot_vcpu": 0.01257,
+     "spot_gib": 0.001357,
+     "spot_vcpu": 0.01194,
      "vcpu": 0.0351293
     },
     "t2d": {
@@ -2967,42 +2967,42 @@
     "vcpu": 0.0648
    },
    "local_ssd_gib": 0.000109589,
-   "spot_local_ssd_gib": 3.7945e-05,
+   "spot_local_ssd_gib": 3.6027e-05,
    "vm": {
     "c3": {
      "gib": 0.003938,
-     "spot_gib": 0.000388,
-     "spot_vcpu": 0.00342,
+     "spot_gib": 0.000369,
+     "spot_vcpu": 0.00325,
      "vcpu": 0.03465
     },
     "c3d": {
      "gib": 0.003959,
-     "spot_gib": 0.000356,
-     "spot_vcpu": 0.00266,
+     "spot_gib": 0.000392,
+     "spot_vcpu": 0.00293,
      "vcpu": 0.029563
     },
     "c4": {
      "gib": 0.003938,
-     "spot_gib": 0.00135,
-     "spot_vcpu": 0.01188,
+     "spot_gib": 0.001282,
+     "spot_vcpu": 0.01129,
      "vcpu": 0.03465
     },
     "c4d": {
      "gib": 0.003753348,
-     "spot_gib": 0.001419487,
-     "spot_vcpu": 0.01238,
+     "spot_gib": 0.00134862,
+     "spot_vcpu": 0.01176,
      "vcpu": 0.0327035
     },
     "e2": {
      "gib": 0.00292353,
-     "spot_gib": 0.000972,
-     "spot_vcpu": 0.00725,
+     "spot_gib": 0.000923,
+     "spot_vcpu": 0.00689,
      "vcpu": 0.02181159
     },
     "n1": {
      "gib": 0.004237,
-     "spot_gib": 0.000381,
-     "spot_vcpu": 0.00285,
+     "spot_gib": 0.000419,
+     "spot_vcpu": 0.00314,
      "vcpu": 0.031611
     },
     "n2": {
@@ -3019,14 +3019,14 @@
     },
     "n4": {
      "gib": 0.00354,
-     "spot_gib": 0.00053,
-     "spot_vcpu": 0.00467,
+     "spot_gib": 0.000503,
+     "spot_vcpu": 0.00444,
      "vcpu": 0.03119
     },
     "t2d": {
      "gib": 0.003686,
-     "spot_gib": 0.000887,
-     "spot_vcpu": 0.00661,
+     "spot_gib": 0.000976,
+     "spot_vcpu": 0.00727,
      "vcpu": 0.027502
     }
    }
