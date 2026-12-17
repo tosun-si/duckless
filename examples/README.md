@@ -12,6 +12,7 @@ the job files and a README with the commands.
 | [`04-soda-contracts`](04-soda-contracts/) | The same checks as 03 written as a Soda v4 data contract, verified by Soda through DuckDB on a DuckLess machine |
 | [`05-bigquery-to-python`](05-bigquery-to-python/) | Read a BigQuery table (SQL and Python), score it with a vectorized NumPy function, write it to GCS |
 | [`06-python-project`](06-python-project/) | A Python package (rules, jobs, unit tests) run in three stages on one VM: SQL, a module of the package, SQL |
+| [`07-partitions`](07-partitions/) | Sales split by month, the same SQL run once per month on 8 machines at a time, the failed months run again with `duckless retry` |
 
 They need an installation (`duckless init`, see the
 [quickstart](https://tosun-si.github.io/duckless/start/quickstart/)); example 02 needs one with

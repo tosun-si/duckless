@@ -48,6 +48,8 @@ duckless preflight --machine n2-highmem-32 --spot
 duckless run job.sql --machine n2-highmem-32 --spot
 duckless run job.sql --machine auto          # sized from the job's previous runs
 duckless run prepare.sql my_project.jobs.score publish.sql --code src   # stages, a Python module
+duckless run daily.sql --partitions 'gs://raw/events/date=*' --workers 8   # once per partition
+duckless retry <job-id>                      # run the failed partitions again
 duckless exec --image <your-image> --machine n2-highmem-16 -- dbt build
 duckless status <job-id>                     # state, metrics, cost
 duckless list                                # recent jobs and what they cost
@@ -94,6 +96,10 @@ Full guide: [tosun-si.github.io/duckless](https://tosun-si.github.io/duckless/),
   a `merge` that reads only the partitions it touches
   ([guide](https://tosun-si.github.io/duckless/guides/bigquery-writes/);
   `duckless init --bigquery-write-dataset <dataset>` first).
+- **A job per partition**: `--partitions 'gs://raw/events/date=*'` runs the job once per
+  partition, `--workers` machines at a time, each partition with its path in `${PARTITION}`; a
+  failed partition does not stop the others, and `duckless retry` runs only the failed ones
+  ([guide](https://tosun-si.github.io/duckless/guides/fan-out/)).
 - **Python API**: `duckless.Client.from_env().run(...)`, `wait`, `cancel`, `logs`, to run jobs from
   scripts or notebooks ([guide](https://tosun-si.github.io/duckless/guides/python-api/)).
 - **Airflow and Cloud Composer**: `pip install airflow-provider-duckless`, then `DuckLessRunOperator`,

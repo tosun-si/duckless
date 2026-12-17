@@ -36,6 +36,7 @@ export default defineConfig({
 					label: 'Guides',
 					items: [
 						{ label: 'Writing jobs', slug: 'guides/writing-jobs' },
+						{ label: 'A job per partition', slug: 'guides/fan-out' },
 						{ label: 'Machines, Spot and spill', slug: 'guides/machines' },
 						{ label: 'DuckLake tables', slug: 'guides/ducklake' },
 						{ label: 'Reading BigQuery', slug: 'guides/bigquery' },

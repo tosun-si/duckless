@@ -63,13 +63,20 @@ module). The triggerer must be enabled (it is by default on Composer 3).
 | `env` | `{}` | variables for the job (`${VAR}` in SQL, `os.environ` in Python); templated |
 | `on` | `auto` | `auto`, `batch` or `cloudrun` |
 | `image`, `command` | | any image and command, like `duckless exec`, instead of `source` |
+| `partitions` | | `gs://bucket/path/key=*`: run the sources [once per partition](/duckless/guides/fan-out/); templated |
+| `partition_values` | | values to run once each, a list or a templated `"FR,DE"` string |
+| `workers`, `partitions_per_task` | `8`, grouped | machines at a time, and partitions per task, as for `duckless run` |
 | `name` | the task id | the job id prefix |
 | `max_run_seconds` | 3 hours | the job's own time limit |
 | `duckless_settings` | `{}` | overrides the `DUCKLESS_*` settings: `project`, `region`, `bucket`, `service_account`, `image` |
 | `deferrable` | `True` | wait in the triggerer; `False` waits in the worker |
 | `poll_seconds` | `30` | how often the job's state is read |
 
-`source`, `code`, `env`, `machine`, `image`, `command` and `name` are templated (`{{ ds }}`, `{{ params.x }}`).
+`source`, `code`, `env`, `machine`, `image`, `command`, `name`, `partitions` and `partition_values` are templated (`{{ ds }}`, `{{ params.x }}`).
+
+A job run per partition fails the task when any partition fails. To run only the failed
+partitions again, `duckless retry <job-id>` with the job id the task log shows; clearing the task
+runs every partition again.
 
 ## What the task returns
 
