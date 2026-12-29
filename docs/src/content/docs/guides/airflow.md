@@ -66,17 +66,22 @@ module). The triggerer must be enabled (it is by default on Composer 3).
 | `partitions` | | `gs://bucket/path/key=*`: run the sources [once per partition](/duckless/guides/fan-out/); templated |
 | `partition_values` | | values to run once each, a list or a templated `"FR,DE"` string |
 | `workers`, `partitions_per_task` | `8`, grouped | machines at a time, and partitions per task, as for `duckless run` |
+| `reduce`, `reduce_machine` | | a source (or a list) run [once every partition has succeeded](/duckless/guides/fan-out/#reducing-the-partitions-outputs), and its machine; templated |
 | `name` | the task id | the job id prefix |
 | `max_run_seconds` | 3 hours | the job's own time limit |
 | `duckless_settings` | `{}` | overrides the `DUCKLESS_*` settings: `project`, `region`, `bucket`, `service_account`, `image` |
 | `deferrable` | `True` | wait in the triggerer; `False` waits in the worker |
 | `poll_seconds` | `30` | how often the job's state is read |
 
-`source`, `code`, `env`, `machine`, `image`, `command`, `name`, `partitions` and `partition_values` are templated (`{{ ds }}`, `{{ params.x }}`).
+`source`, `code`, `env`, `machine`, `image`, `command`, `name`, `partitions`, `partition_values`, `reduce` and `reduce_machine` are templated (`{{ ds }}`, `{{ params.x }}`).
 
 A job run per partition fails the task when any partition fails. To run only the failed
 partitions again, `duckless retry <job-id>` with the job id the task log shows; clearing the task
 runs every partition again.
+
+With `reduce`, the task waits for the partitions, then submits the reduce and waits for it,
+deferred both times. XCom gets the partitions' summary with the reduce's under `"reduce"`. After a
+failed partition, `duckless retry <job-id>` runs the failed ones then the reduce.
 
 ## What the task returns
 

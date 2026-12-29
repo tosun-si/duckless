@@ -1,11 +1,24 @@
 ---
 title: Upgrading
-description: "What changes for your jobs between DuckLess versions: jobs per partition in 0.11, stages and Python modules in 0.10, DuckDB 2.0 in 0.9, the Python client changes, DuckLake catalog versions, and how to stay on DuckDB 1.5."
+description: "What changes for your jobs between DuckLess versions: a reduce after the partitions in 0.12, jobs per partition in 0.11, stages and Python modules in 0.10, DuckDB 2.0 in 0.9, the Python client changes, DuckLake catalog versions, and how to stay on DuckDB 1.5."
 ---
 
 DuckLess follows semantic versioning; until 1.0, a minor version (0.8 → 0.9) can break jobs.
 Each break is listed here with what to change. The upgrade itself is the same every time:
 [Infrastructure → Upgrading](/duckless/guides/infrastructure/#upgrading).
+
+## 0.12: a reduce after the partitions
+
+Nothing to change in existing jobs. What is new:
+[reducing the partitions' outputs](/duckless/guides/fan-out/#reducing-the-partitions-outputs):
+each partition gets `${PARTITION_OUTPUT}`, and `--reduce summary.sql` runs once every partition
+has succeeded, reading them under `${PARTITIONS_OUTPUT}`; `duckless reduce <job-id>` runs it later.
+
+- **The 0.11 runner image runs it**: the reduce is a job like the others, and `PARTITION_OUTPUT`
+  a variable.
+- **`airflow-provider-duckless` 0.12 needs `duckless` 0.12** for `reduce=`.
+- **Jobs submitted by 0.11 have no `PARTITION_OUTPUT`**: a retry by 0.12 of such a job keeps the
+  first run's variables, so its partitions do not get one either.
 
 ## 0.11: a job per partition
 
