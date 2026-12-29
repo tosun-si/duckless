@@ -41,8 +41,13 @@ Pick the simplest that fits:
   `--partitions-per-task 1` for partitions of several minutes.
 - A failed partition does not stop the others; the job fails. `duckless retry <job-id>` runs only
   the failed ones as a new job, with the same sources.
-- No combined step: run the job that needs every partition's output afterwards, reading them with
-  a glob.
+- A step over every partition: write each partition's intermediate output to
+  `${PARTITION_OUTPUT}/part.parquet` and pass `--reduce summary.sql`; it runs once every partition
+  has succeeded, reading `read_parquet('${PARTITIONS_OUTPUT}/**/*.parquet')` (`**`: a partition of
+  several levels is that many directories deep). It gets `${MAP_JOB_ID}`, the same code, image and
+  variables, `--reduce-machine` for another machine. Those outputs are deleted after 30 days: the
+  reduce writes the result to keep. `duckless reduce <job-id>` runs it later; after a failure,
+  `duckless retry` runs the failed partitions then the reduce.
 
 ## SQL jobs
 

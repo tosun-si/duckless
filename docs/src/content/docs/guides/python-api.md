@@ -42,6 +42,7 @@ caller's credentials (Application Default Credentials), which need the
 | `list(limit=20)` | `tuple[JobReport, …]` | recent jobs of the region, newest first, with the cost of the ended ones (no metrics) |
 | `cancel(job_id)` | `None` | cancels a queued or running job |
 | `retry(job_id, workers=None)` | `JobStatus` | runs again, as a new job, the partitions of an ended fan-out job that failed or left no metrics |
+| `reduce(job_id)` | `JobStatus` | runs the reduce given with `run(..., reduce="summary.sql", reduce_machine=None)`, once every partition of the job (or of its retry) has succeeded ([how](/duckless/guides/fan-out/#reducing-the-partitions-outputs)); never launched by `wait()` |
 | `logs(job_id, since)` | `tuple[LogLine, …]` | the runner's log lines, oldest first |
 
 ## Waiting and failures

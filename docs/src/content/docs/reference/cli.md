@@ -62,6 +62,8 @@ Once per partition ([how](/duckless/guides/fan-out/)):
 | `--workers` | `8` | machines running partitions at a time, at most one per partition |
 | `--partitions-per-task` | grouped: 4 tasks per worker when there are more partitions | partitions a task runs one after the other; `1` for long partitions |
 | `--plan-only` | off | list the partitions and their tasks, submit nothing |
+| `--reduce` | none | a source run once every partition has succeeded, reading their `${PARTITION_OUTPUT}` under `${PARTITIONS_OUTPUT}` ([how](/duckless/guides/fan-out/#reducing-the-partitions-outputs)); repeat it for several stages |
+| `--reduce-machine` | the partitions' machine | the reduce's machine, or `auto` |
 
 ### `duckless exec --image <image> -- <command…>`
 
@@ -139,7 +141,14 @@ Cancels a queued or running job.
 Runs again, as a new job, the partitions of an ended fan-out job that failed or left no metrics,
 with the same sources, code, image, machine and variables
 ([how](/duckless/guides/fan-out/#running-the-failed-partitions-again)). `--workers` changes the
-number of machines (default: the first run's); `--wait` / `--no-wait` as for `run`.
+number of machines (default: the first run's); `--wait` / `--no-wait` as for `run`. For a job
+submitted with `--reduce`, the reduce runs once the retry has succeeded.
+
+### `duckless reduce <job-id>`
+
+Runs the reduce of an ended fan-out job submitted with `--reduce` (or of its retry), once every
+partition has succeeded: after `--no-wait`, or when the terminal closed before the end. Needs no
+local file: the reduce was uploaded with the job. `--wait` / `--no-wait` as for `run`.
 
 ## Checks
 

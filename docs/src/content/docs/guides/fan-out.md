@@ -1,6 +1,6 @@
 ---
 title: Running a job per partition
-description: Run the same job once per GCS partition (date, month, country) or per value, several machines at a time, then run again only the partitions that failed.
+description: Run the same job once per GCS partition (date, month, country) or per value, several machines at a time, run again only the partitions that failed, then reduce their outputs.
 ---
 
 A daily job that rebuilds a month, a backfill over two years, the same transformation for each
@@ -13,6 +13,7 @@ duckless run monthly.sql --partitions 'gs://raw/orders/year=*/month=*' --workers
 
 Each partition runs in a DuckDB session of its own, with its path in `${PARTITION}`. A partition
 that fails does not stop the others, and `duckless retry` runs again only the ones that failed.
+`--reduce summary.sql` then runs one more job over what every partition wrote.
 
 ## Partitions
 
@@ -67,6 +68,7 @@ Each partition gets these variables, as `${NAME}` in SQL and in `os.environ` in 
 | `PARTITION_<KEY>` | each `key=value` level: `PARTITION_YEAR=1995`, `PARTITION_MONTH=6` (the key in capitals, other characters as `_`: `event-date` gives `PARTITION_EVENT_DATE`) |
 | `PARTITION_INDEX` | its position in the list, from 0 |
 | `PARTITIONS` | how many partitions the job has |
+| `PARTITION_OUTPUT` | a directory of the run for the partition's intermediate output, `gs://<work bucket>/runs/<job-id>/output/year=1995/month=6`, read by a [reduce](#reducing-the-partitions-outputs) |
 
 ```sql
 -- monthly.sql
@@ -181,6 +183,62 @@ number of machines; a retry can itself be retried.
 The job must have ended (`duckless cancel` it first if needed). A task stopped by a Spot
 preemption is retried by Cloud Batch on its own, and skips the partitions it had finished.
 
+## Reducing the partitions' outputs
+
+A total over every month, a file that merges them, a check across countries: a step that needs
+every partition runs once they have all succeeded. Each partition writes to `${PARTITION_OUTPUT}`,
+and `--reduce` reads them all back:
+
+```sql
+-- monthly.sql, once per month
+COPY (
+  SELECT ${PARTITION_YEAR}::INTEGER AS year, ${PARTITION_MONTH}::INTEGER AS month,
+         count(*) AS orders, sum(o_totalprice) AS total
+  FROM read_parquet('${PARTITION}/*.parquet')
+) TO '${PARTITION_OUTPUT}/part.parquet' (FORMAT parquet);
+```
+
+```sql
+-- summary.sql, once, after every month
+COPY (
+  SELECT * FROM read_parquet('${PARTITIONS_OUTPUT}/**/*.parquet') ORDER BY year, month
+) TO 'gs://marts/orders_by_month.parquet' (FORMAT parquet);
+```
+
+```bash
+duckless run monthly.sql --partitions 'gs://raw/orders/year=*/month=*' --workers 8 \
+  --reduce summary.sql
+```
+
+Once every partition has succeeded, `duckless run` submits the reduce as a job of its own
+(`dl-monthly-reduce-…`) and follows it; its exit code is the reduce's. The reduce gets:
+
+| Variable | Value |
+| --- | --- |
+| `PARTITIONS_OUTPUT` | the directory holding every `${PARTITION_OUTPUT}` of the job |
+| `MAP_JOB_ID` | the fan-out job it follows |
+
+- **Read with `/**/`**: a partition of several levels (`year=1995/month=6`) is that many
+  directories deep. `read_parquet` with `hive_partitioning = true` also gives back the keys of the
+  path as columns.
+- **The same code, image, Spot and `-e` variables** as the partitions, and the same machine
+  unless `--reduce-machine` says otherwise (`auto` sizes it from its previous runs). A small
+  machine without Spot runs on Cloud Run Jobs: seconds and a fraction of a cent.
+- **Several stages**: repeat `--reduce` (`--reduce merge.sql --reduce my_project.jobs.publish`).
+- **The outputs are intermediate**: they are deleted with the run's other files after 30 days
+  (`runs_retention_days`). Have the reduce write the result you keep where you keep it.
+
+If a partition fails, the reduce does not run. `duckless retry` runs the failed partitions again,
+writing where the first run's did, then launches the reduce once they have succeeded: it reads
+every month, whether the first run or the retry wrote it.
+
+`--no-wait`, or a terminal closed before the end: the reduce was uploaded with the job, so run it
+later from any machine, once every partition has succeeded:
+
+```bash
+duckless reduce dl-monthly-20261217-000035-7abb    # or the id of its retry
+```
+
 ## From Python and Airflow
 
 ```python
@@ -193,6 +251,14 @@ if report.status.state == "FAILED":
     client.retry(status.job_id)
 ```
 
+With a reduce, Python launches it explicitly, never as a side effect of `wait()`:
+
+```python
+status = client.run("monthly.sql", partitions="gs://raw/orders/year=*/month=*", reduce="summary.sql")
+client.wait(status.job_id, check=True)            # raises if a partition failed
+reduced = client.wait(client.reduce(status.job_id).job_id, check=True)
+```
+
 ```python
 from duckless_airflow import DuckLessRunOperator
 
@@ -201,15 +267,21 @@ DuckLessRunOperator(
     source="sql/monthly.sql",
     partitions="gs://raw/orders/year={{ logical_date.year }}/month=*",
     workers=8,
+    reduce="sql/summary.sql",  # optional: runs once every partition has succeeded
 )
 ```
+
+With `reduce`, the task waits for the partitions, then for the reduce, deferred both times, and
+pushes `{..., "reduce": {...}}` to XCom. A failed partition fails the task without a reduce; an
+Airflow retry of the task runs every partition again, `duckless retry <job-id>` only the failed
+ones.
 
 `partition_values` also takes a templated string: `partition_values="{{ var.value.countries }}"`
 with the variable set to `FR,DE,IT`.
 
 ## What it is not
 
-Each partition runs alone: nothing combines their results for you. When a final step needs all of
-them, run it as a job of its own once the fan-out has succeeded, reading every partition's output
-with a glob (`read_parquet('gs://marts/orders_by_priority/*/*/*.parquet')`); in Airflow, a second
-task downstream of the first.
+Each partition runs alone, on one machine: there is no shuffle between partitions, and the reduce
+is one more job on one machine. A single query too large for any machine (a join or a
+`GROUP BY` over the whole dataset at once) is not split for you: split it by partition yourself,
+or pick a larger machine.
