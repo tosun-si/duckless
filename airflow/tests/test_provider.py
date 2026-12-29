@@ -35,6 +35,7 @@ class FakeClient:
         self.states = list(states)
         self.metrics = metrics
         self.runs: list[dict] = []
+        self.reduced: list[str] = []
         self.cancelled: list[str] = []
 
     def run(self, source, **kwargs):
@@ -50,6 +51,10 @@ class FakeClient:
         if check and final.status.state is not JobState.SUCCEEDED:
             raise duckless.JobFailedError(final)
         return final
+
+    def reduce(self, job_id):
+        self.reduced.append(job_id)
+        return replace(STATUS, job_id="dl-checks-reduce-1")
 
     def cancel(self, job_id):
         self.cancelled.append(job_id)
@@ -253,6 +258,70 @@ class TestOperator:
 
         # then
         assert client.cancelled == ["dl-checks-1"]
+
+    def test_given_a_reduce_when_executing_then_its_files_and_machine_passed_to_the_client(self, client) -> None:
+        # given
+        task = DuckLessRunOperator(
+            task_id="monthly",
+            source="/jobs/monthly.sql",
+            partition_values="FR,DE",
+            reduce=["/jobs/summary.sql", "shop.jobs.publish"],
+            reduce_machine="n2-standard-4",
+        )
+
+        # when
+        with pytest.raises(TaskDeferred):
+            task.execute(context={})
+
+        # then
+        assert client.runs[0]["reduce"] == ["/jobs/summary.sql", "shop.jobs.publish"]
+        assert client.runs[0]["reduce_machine"] == "n2-standard-4" and client.reduced == []
+
+    def test_given_the_partitions_succeeded_when_completing_then_the_reduce_runs_deferred(self, client) -> None:
+        # given
+        task = DuckLessRunOperator(task_id="monthly", source="/j.sql", partition_values="FR", reduce="/s.sql")
+
+        # when
+        with pytest.raises(TaskDeferred) as deferred:
+            task.execute_complete(context={}, event={"job_id": "dl-checks-1", "state": "SUCCEEDED"})
+
+        # then
+        assert client.reduced == ["dl-checks-1"] and task.job_id == "dl-checks-reduce-1"
+        assert deferred.value.method_name == "execute_reduce_complete"
+        assert deferred.value.trigger.job_id == "dl-checks-reduce-1"
+        assert deferred.value.kwargs["partitions"]["job_id"] == "dl-checks-1"
+
+    def test_given_the_reduce_ended_when_completing_then_both_summaries_go_to_xcom(self, client) -> None:
+        # given
+        task = DuckLessRunOperator(task_id="monthly", source="/j.sql", partition_values="FR", reduce="/s.sql")
+
+        # when
+        summary = task.execute_reduce_complete(
+            context={}, event={"job_id": "dl-checks-reduce-1", "state": "SUCCEEDED"}, partitions={"job_id": "dl-1"}
+        )
+
+        # then
+        assert summary["job_id"] == "dl-1" and summary["reduce"]["state"] == "SUCCEEDED"
+
+    def test_given_a_failed_partition_when_completing_then_no_reduce(self, monkeypatch) -> None:
+        # given
+        fake = FakeClient([JobState.FAILED], metrics={"error": "partition FR: boom"})
+        monkeypatch.setattr(duckless.Client, "from_env", classmethod(lambda cls, env=None, **o: fake))
+        task = DuckLessRunOperator(task_id="monthly", source="/j.sql", partition_values="FR", reduce="/s.sql")
+
+        # when / then
+        with pytest.raises(AirflowException, match="partition FR"):
+            task.execute_complete(context={}, event={"job_id": "dl-checks-1", "state": "FAILED"})
+        assert fake.reduced == []
+
+    def test_given_sync_mode_and_a_reduce_when_executing_then_waits_for_both(self, client) -> None:
+        # when
+        summary = DuckLessRunOperator(
+            task_id="monthly", source="/j.sql", partition_values="FR", reduce="/s.sql", deferrable=False
+        ).execute(context={})
+
+        # then
+        assert client.reduced == ["dl-checks-1"] and summary["reduce"]["state"] == "SUCCEEDED"
 
     def test_given_nothing_submitted_when_killed_then_nothing_cancelled(self, client) -> None:
         # when

@@ -60,15 +60,19 @@ def fan_out_arguments(
     partition_values: str | Sequence[str],
     workers: int | None,
     partitions_per_task: int | None,
+    reduce: str | Sequence[str] | None = None,
+    reduce_machine: str | None = None,
 ) -> dict[str, Any]:
-    """Only the fan-out arguments given: duckless < 0.11 has none of them. Values may come as one
-    templated string, "FR,DE"."""
+    """Only the fan-out arguments given: duckless < 0.11 has none of them, < 0.12 no reduce. Values
+    may come as one templated string, "FR,DE"."""
     values = partition_values.split(",") if isinstance(partition_values, str) else list(partition_values)
     given = {
         "partitions": partitions or None,
         "partition_values": [v.strip() for v in values if v.strip()] or None,
         "workers": workers,
         "partitions_per_task": partitions_per_task,
+        "reduce": reduce or None,
+        "reduce_machine": reduce_machine,
     }
     return {key: value for key, value in given.items() if value is not None}
 
@@ -83,6 +87,9 @@ class DuckLessRunOperator(BaseOperator):
     `partitions="gs://raw/events/date=*"` (or `partition_values=["FR", "DE"]`, or "FR,DE") runs the
     sources once per partition, `workers` machines at a time; small partitions are grouped into
     tasks (`partitions_per_task` sets the size). The task fails if any partition failed.
+    `reduce="summary.sql"` then runs once every partition has succeeded, as one more job reading
+    what they wrote to ${PARTITION_OUTPUT} (under ${PARTITIONS_OUTPUT}); the task waits for it too
+    and pushes its summary under "reduce".
 
     Deferred by default: once the job is submitted, the task waits in the triggerer and frees its
     worker slot. The task fails when the job fails, with the runner's error. `duckless_settings`
@@ -100,6 +107,8 @@ class DuckLessRunOperator(BaseOperator):
         "name",
         "partitions",
         "partition_values",
+        "reduce",
+        "reduce_machine",
     )
     ui_color = "#2f7bff"
 
@@ -121,6 +130,8 @@ class DuckLessRunOperator(BaseOperator):
         partition_values: str | Sequence[str] = (),
         workers: int | None = None,
         partitions_per_task: int | None = None,
+        reduce: str | Sequence[str] | None = None,
+        reduce_machine: str | None = None,
         duckless_settings: Mapping[str, str] | None = None,
         deferrable: bool = True,
         poll_seconds: float = 30,
@@ -142,6 +153,8 @@ class DuckLessRunOperator(BaseOperator):
         self.partition_values = partition_values if isinstance(partition_values, str) else list(partition_values)
         self.workers = workers
         self.partitions_per_task = partitions_per_task
+        self.reduce = reduce if reduce is None or isinstance(reduce, str) else list(reduce)
+        self.reduce_machine = reduce_machine
         self.duckless_settings = dict(duckless_settings or {})
         self.deferrable = deferrable
         self.poll_seconds = poll_seconds
@@ -158,7 +171,14 @@ class DuckLessRunOperator(BaseOperator):
         status = client.run(
             resolve_sources(self.source, dag_file),
             **({"code": code} if code else {}),  # duckless < 0.10 has no `code`
-            **fan_out_arguments(self.partitions, self.partition_values, self.workers, self.partitions_per_task),
+            **fan_out_arguments(
+                self.partitions,
+                self.partition_values,
+                self.workers,
+                self.partitions_per_task,
+                resolve_sources(self.reduce, dag_file),
+                self.reduce_machine,
+            ),
             machine=self.machine,
             spot=self.spot,
             local_ssd_count=self.local_ssd_count,
@@ -176,13 +196,41 @@ class DuckLessRunOperator(BaseOperator):
                 trigger=DuckLessJobTrigger(status.job_id, self.duckless_settings, self.poll_seconds),
                 method_name="execute_complete",
             )
-        return self._finish(client, status.job_id, timeout_seconds=None)
+        summary = self._finish(client, status.job_id, timeout_seconds=None)
+        return self._then_reduce(client, summary)
 
     def execute_complete(self, context: Any, event: dict[str, Any]) -> dict[str, Any]:
+        client = self._followed(event)
+        summary = self._finish(client, event["job_id"], timeout_seconds=SETTLE_TIMEOUT_SECONDS)
+        return self._then_reduce(client, summary)
+
+    def execute_reduce_complete(
+        self, context: Any, event: dict[str, Any], partitions: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        client = self._followed(event)
+        reduce = self._finish(client, event["job_id"], timeout_seconds=SETTLE_TIMEOUT_SECONDS)
+        return {**(partitions or {}), "reduce": reduce}
+
+    def _followed(self, event: dict[str, Any]) -> duckless.Client:
         self.job_id = event["job_id"]
         if event["state"] == "ERROR":
             raise AirflowException(f"could not follow DuckLess job {event['job_id']}: {event.get('error')}")
-        return self._finish(self._client(), event["job_id"], timeout_seconds=SETTLE_TIMEOUT_SECONDS)
+        return self._client()
+
+    def _then_reduce(self, client: duckless.Client, summary: dict[str, Any]) -> dict[str, Any]:
+        """The partitions all succeeded (_finish raised otherwise): run the reduce and wait for it."""
+        if not self.reduce:
+            return summary
+        status = client.reduce(summary["job_id"])
+        self.job_id = status.job_id
+        self.log.info("DuckLess reduce %s submitted on %s (%s)", status.job_id, status.executor.value, status.machine)
+        if self.deferrable:
+            self.defer(
+                trigger=DuckLessJobTrigger(status.job_id, self.duckless_settings, self.poll_seconds),
+                method_name="execute_reduce_complete",
+                kwargs={"partitions": summary},
+            )
+        return {**summary, "reduce": self._finish(client, status.job_id, timeout_seconds=None)}
 
     def _finish(self, client: duckless.Client, job_id: str, timeout_seconds: float | None) -> dict[str, Any]:
         try:
