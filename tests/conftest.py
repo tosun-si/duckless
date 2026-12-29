@@ -85,6 +85,9 @@ class FakeArtifactStore:
     def read_document(self, job_id: str, name: str) -> Mapping[str, Any] | None:
         return self.documents.get((job_id, name))
 
+    def output_uri(self, job_id: str) -> str:
+        return f"gs://work/runs/{job_id}/output"
+
     def partitions(self, job_id: str) -> Mapping[str, Any]:
         return self.documents[(job_id, "partitions.json")]
 

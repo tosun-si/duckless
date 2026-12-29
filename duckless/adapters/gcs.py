@@ -14,6 +14,7 @@ from duckless.core.code import check_code_size, is_shipped
 from duckless.core.errors import InvalidJobError
 
 RUNS_PREFIX = "runs"
+OUTPUT_DIR = "output"  # the partitions' outputs, read by a reduce
 METRICS_FILE = "metrics.json"
 CODE_FILE = "code.zip"
 PARTITION_METRICS_DIR = "partitions"  # runs/<id>/partitions/<index>.json, written by the runner
@@ -78,6 +79,9 @@ class GcsArtifactStore:
         blob = self._bucket.blob(run_object(job_id, name))
         blob.upload_from_string(json.dumps(document), content_type="application/json")
         return f"gs://{self._bucket.name}/{blob.name}"
+
+    def output_uri(self, job_id: str) -> str:
+        return f"gs://{self._bucket.name}/{run_object(job_id, OUTPUT_DIR)}"
 
     def read_document(self, job_id: str, name: str) -> Mapping[str, Any] | None:
         blob = self._bucket.blob(run_object(job_id, name))

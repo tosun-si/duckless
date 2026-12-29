@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 from duckless import cli, service
 from duckless.core.errors import InvalidJobError
 from duckless.core.job import JobRequest, JobState, JobStatus
-from duckless.core.retry import failed_partitions, retry_spec
+from duckless.core.retry import failed_partitions, submitted_spec
 from duckless.core.routing import ExecutorKind
 from tests.conftest import NOW, FakeArtifactStore, FakeExecutor
 
@@ -66,7 +66,7 @@ class TestFailedPartitions:
     def test_given_an_unreadable_submission_when_building_the_spec_then_refused(self) -> None:
         # when / then
         with pytest.raises(InvalidJobError, match=r"job\.json"):
-            retry_spec({"image": "img"}, job_id="dl-x-20261217-000000-abcd", task_count=1, parallelism=1)
+            submitted_spec({"image": "img"}, job_id="dl-x-20261217-000000-abcd")
 
 
 class TestRetryJob:
@@ -158,6 +158,9 @@ class TestRetryCommand:
         calls = []
 
         class Services:
+            def has_reduce(self, job_id):
+                return False
+
             def retry_job(self, job_id, workers):
                 calls.append((job_id, workers))
                 return JobStatus(

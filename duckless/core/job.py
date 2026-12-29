@@ -86,6 +86,9 @@ class JobRequest:
     partition_values: tuple[str, ...] = ()
     workers: int | None = None
     partitions_per_task: int | None = None  # None = grouped automatically (fanout.task_groups)
+    # Run once every partition has succeeded, reading their outputs (duckless.core.reduce).
+    reduce: tuple[Path | str, ...] = ()
+    reduce_machine: str | None = None  # None = the partitions' machine
     command: tuple[str, ...] = ()
     spot: bool = False
     local_ssd_count: int | None = None  # None = smallest count the machine accepts
@@ -285,6 +288,10 @@ def job_kind(request: JobRequest, stages: tuple[Stage, ...]) -> JobKind:
     if (request.workers or request.partitions_per_task) and not is_fan_out(request):
         raise InvalidJobError("--workers and --partitions-per-task go with --partitions or --partition-values")
     check_partitions_per_task(request.partitions_per_task)
+    if request.reduce_machine and not request.reduce:
+        raise InvalidJobError("--reduce-machine goes with --reduce")
+    if request.reduce and not is_fan_out(request):
+        raise InvalidJobError("--reduce goes with --partitions or --partition-values: it reads what they wrote")
     if request.command:
         if request.code:
             raise InvalidJobError("--code goes with sources; a command job brings its code in its image")

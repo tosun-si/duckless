@@ -20,6 +20,7 @@ from pathlib import Path
 
 from duckless.core.errors import DucklessError
 from duckless.core.job import JobReport, JobRequest, JobState, JobStatus, LogLine
+from duckless.core.reduce import reduce_request
 from duckless.core.routing import Placement
 from duckless.core.sizing import AUTO
 from duckless.settings import Settings
@@ -101,6 +102,8 @@ class Client:
         partition_values: Sequence[str] = (),
         workers: int | None = None,
         partitions_per_task: int | None = None,
+        reduce: str | Path | Sequence[str | Path] = (),
+        reduce_machine: str | None = None,
     ) -> JobStatus:
         """Submits a job and returns at once: sources for the runner, or an image and a command.
 
@@ -109,7 +112,9 @@ class Client:
         Python path (like PYTHONPATH); `image` a runner image with your project installed.
         `partitions="gs://raw/events/date=*"` (or `partition_values=["FR", "DE"]`) runs them once per
         partition, `workers` machines at a time (8 by default); small partitions are grouped into
-        tasks, `partitions_per_task=1` keeps one partition per task.
+        tasks, `partitions_per_task=1` keeps one partition per task. `reduce="summary.sql"` is saved
+        with the job and run by `reduce(job_id)` once every partition has succeeded: it reads what the
+        partitions wrote to ${PARTITION_OUTPUT}, under ${PARTITIONS_OUTPUT}.
         `machine="auto"` sizes it from the memory its previous runs used (same name)."""
         single = source is None or isinstance(source, str | Path)
         request = JobRequest(
@@ -121,6 +126,8 @@ class Client:
             partition_values=tuple(partition_values),
             workers=workers,
             partitions_per_task=partitions_per_task,
+            reduce=(reduce,) if isinstance(reduce, str | Path) else tuple(reduce),
+            reduce_machine=reduce_machine,
             image=image,
             command=tuple(command),
             spot=spot,
@@ -132,6 +139,9 @@ class Client:
         )
         if request.machine == AUTO:
             request = replace(request, machine=self.services.size_job(request).machine)
+        reduce_step = reduce_request(request)
+        if reduce_step and reduce_step.machine == AUTO:
+            request = replace(request, reduce_machine=self.services.size_job(reduce_step).machine)
         return self.services.run_job(request)
 
     def status(self, job_id: str) -> JobReport:
@@ -160,6 +170,11 @@ class Client:
         """Runs again, as a new job, the partitions of an ended fan-out job that failed or left no
         metrics; the ones that succeeded are not run again."""
         return self.services.retry_job(job_id, workers)
+
+    def reduce(self, job_id: str) -> JobStatus:
+        """Runs, as a new job, the reduce given at submit time, once every partition of the fan-out job
+        (or of its retry) has succeeded; it reads their outputs under ${PARTITIONS_OUTPUT}."""
+        return self.services.reduce_job(job_id)
 
     def cancel(self, job_id: str) -> None:
         self.services.cancel_job(job_id)

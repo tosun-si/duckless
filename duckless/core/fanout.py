@@ -135,21 +135,30 @@ def hive_keys(name: str) -> tuple[tuple[str, str], ...]:
     return tuple((_ENV_KEY.sub("_", key.upper()).strip("_"), value) for key, sep, value in pairs if sep and key)
 
 
-def partition_env(partition: Partition, index: int, total: int) -> dict[str, str]:
+def partition_env(partition: Partition, index: int, total: int, outputs: str | None = None) -> dict[str, str]:
+    """PARTITION_OUTPUT: the partition's own directory under `outputs`, for what a reduce reads."""
     return {
         "PARTITION": partition.uri,
         "PARTITION_NAME": partition.name,
         "PARTITION_INDEX": str(index),
         "PARTITIONS": str(total),
+        **({"PARTITION_OUTPUT": f"{outputs.rstrip('/')}/{partition.name}"} if outputs else {}),
         **{f"PARTITION_{key}": value for key, value in hive_keys(partition.name)},
     }
 
 
-def partitions_document(partitions: Sequence[Partition], groups: Sequence[Sequence[int]]) -> dict[str, Any]:
+def partitions_document(
+    partitions: Sequence[Partition], groups: Sequence[Sequence[int]], outputs: str | None = None
+) -> dict[str, Any]:
     """What the runner reads: task i runs the partitions listed in tasks[i], each with its variables."""
     return {
         "partitions": [
-            {"name": p.name, "uri": p.uri, "size_bytes": p.size_bytes, "env": partition_env(p, i, len(partitions))}
+            {
+                "name": p.name,
+                "uri": p.uri,
+                "size_bytes": p.size_bytes,
+                "env": partition_env(p, i, len(partitions), outputs),
+            }
             for i, p in enumerate(partitions)
         ],
         "tasks": [list(group) for group in groups],

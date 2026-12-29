@@ -81,7 +81,7 @@ class TestWaitForJob:
 
 def services(**overrides) -> tuple[Services, dict[str, list]]:
     """Fake services, and the calls they received."""
-    calls: dict[str, list] = {"run": [], "cancel": [], "retry": []}
+    calls: dict[str, list] = {"run": [], "cancel": [], "retry": [], "reduce": []}
     base = Services(
         run_job=lambda request: calls["run"].append(request) or STATUS,
         size_job=lambda request: Sizing("n2-highmem-4", "auto: n2-highmem-4, test"),
@@ -92,6 +92,8 @@ def services(**overrides) -> tuple[Services, dict[str, list]]:
         preflight=lambda machine, spot, local_ssd_count, workers=1: None,
         list_partitions=lambda request: (),
         retry_job=lambda job_id, workers=None: calls["retry"].append((job_id, workers)) or STATUS,
+        reduce_job=lambda job_id: calls["reduce"].append(job_id) or STATUS,
+        has_reduce=lambda job_id: False,
     )
     return replace(base, **overrides), calls
 
@@ -181,6 +183,41 @@ class TestClient:
 
         # then
         assert calls["retry"] == [("dl-job-1", 2)] and status is STATUS
+
+    def test_given_a_fan_out_job_with_a_reduce_when_running_then_the_reduce_is_in_the_request(self) -> None:
+        # given
+        built, calls = services()
+
+        # when
+        duckless.Client(built).run(
+            "monthly.sql", partition_values=["FR"], reduce="summary.sql", reduce_machine="n2-standard-4"
+        )
+
+        # then
+        assert (calls["run"][0].reduce, calls["run"][0].reduce_machine) == (("summary.sql",), "n2-standard-4")
+
+    def test_given_an_auto_reduce_machine_when_running_then_sized_from_the_reduce_runs(self) -> None:
+        # given
+        sized: list[str | None] = []
+        built, calls = services(size_job=lambda request: sized.append(request.name) or Sizing("n2-standard-4", "r"))
+
+        # when
+        duckless.Client(built).run(
+            "monthly.sql", partition_values=["FR"], reduce=["a.sql", "b.sql"], reduce_machine="auto"
+        )
+
+        # then
+        assert sized == ["monthly-reduce"] and calls["run"][0].reduce_machine == "n2-standard-4"
+
+    def test_given_a_fan_out_job_when_reducing_then_delegates(self) -> None:
+        # given
+        built, calls = services()
+
+        # when
+        status = duckless.Client(built).reduce("dl-job-1")
+
+        # then
+        assert calls["reduce"] == ["dl-job-1"] and status is STATUS
 
     def test_given_jobs_when_listing_then_returns_the_reports_of_the_services(self) -> None:
         # given
