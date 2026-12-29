@@ -63,14 +63,15 @@ from duckless.core.job import (
 from duckless.core.machine import resolve_machine
 from duckless.core.org_policy import CONSTRAINTS, org_policy_checks
 from duckless.core.preflight import PreflightReport, preflight_report, rejected_machine
+from duckless.core.reduce import OUTPUTS_KEY, REDUCE_KEY, plan_reduce, reduce_env, reduce_request
 from duckless.core.retry import (
     PARTITIONS_DOCUMENT,
     SUBMISSION_DOCUMENT,
     failed_partitions,
     retry_partitions,
     retry_partitions_document,
-    retry_spec,
     submission_document,
+    submitted_spec,
 )
 from duckless.core.sizing import HISTORY_RUNS, Sizing, choose_machine
 from duckless.ports import (
@@ -111,14 +112,33 @@ def run_job(
         is_file=is_file,
         task_count=len(groups),
     )
+    reduce = reduce_request(request)
+    reduce_draft = (
+        plan_reduce(reduce, default_image=default_image, now=clock(), nonce=nonce(), is_file=is_file)
+        if reduce
+        else None
+    )
     uploaded = _upload(draft, request, job_stages(request, is_file), artifact_store)
     if partitions:
-        document = partitions_document(partitions, groups)
+        outputs = artifact_store.output_uri(draft.job_id)
+        document = partitions_document(partitions, groups, outputs)
         uri = artifact_store.upload_document(draft.job_id, PARTITIONS_DOCUMENT, document)
         uploaded = replace(uploaded, partitions_uri=uri)
-        submitted = submission_document(
-            uploaded, name=job_name(request), user_env=request.env, partitions_per_task=request.partitions_per_task
-        )
+        submitted = {
+            **submission_document(
+                uploaded, name=job_name(request), user_env=request.env, partitions_per_task=request.partitions_per_task
+            ),
+            OUTPUTS_KEY: outputs,
+        }
+        if reduce and reduce_draft:  # uploaded now, with the partitions' code: `duckless reduce` needs no local file
+            reduce_spec = replace(
+                reduce_draft,
+                code_uri=uploaded.code_uri,
+                stages=_upload_stages(draft.job_id, job_stages(reduce, is_file), artifact_store, "reduce"),
+            )
+            submitted[REDUCE_KEY] = submission_document(
+                reduce_spec, name=job_name(reduce), user_env=request.env, partitions_per_task=None
+            )
         artifact_store.upload_document(draft.job_id, SUBMISSION_DOCUMENT, submitted)  # what a retry reuses
     return executor.submit(replace(uploaded, env=_runner_env(uploaded, request.env, platform_env, artifact_store)))
 
@@ -157,11 +177,12 @@ def retry_job(
     partitions = retry_partitions(document, failed)
     count = workers_for(workers or submitted.get("workers"), len(partitions))
     groups = task_groups(partitions, count, submitted.get("partitions_per_task"))
-    spec = retry_spec(
+    spec = submitted_spec(
         submitted,
         job_id=new_job_id(submitted["name"], clock(), nonce()),
         task_count=len(groups),
         parallelism=min(count, len(groups)),
+        partitions_uri="pending-upload",
     )
     uri = artifact_store.upload_document(
         spec.job_id, PARTITIONS_DOCUMENT, retry_partitions_document(document, failed, groups, retry_of=job_id)
@@ -173,6 +194,43 @@ def retry_job(
     )
 
 
+def reduce_job(
+    job_id: str,
+    *,
+    executor: Executor,
+    artifact_store: ArtifactStore,
+    clock: Callable[[], datetime],
+    nonce: Callable[[], str],
+    platform_env: Mapping[str, str] | None = None,
+) -> JobStatus:
+    """The reduce of an ended fan-out job (or of its retry) whose partitions all succeeded: a new job
+    with the sources given at submit time, reading the partitions' outputs under PARTITIONS_OUTPUT."""
+    status = executor.get(job_id)
+    if not status.state.is_terminal:
+        raise InvalidJobError(f"{job_id} is {status.state}: its reduce runs once it has ended")
+    submitted = artifact_store.read_document(job_id, SUBMISSION_DOCUMENT)
+    document = artifact_store.read_document(job_id, PARTITIONS_DOCUMENT)
+    if submitted is None or document is None or not submitted.get(REDUCE_KEY):
+        raise InvalidJobError(f"{job_id}: no reduce step; give one at submit time with --reduce")
+    failed = failed_partitions(document, artifact_store.read_partition_metrics(job_id))
+    if failed:
+        raise InvalidJobError(
+            f"{job_id}: {len(failed)} partition(s) did not succeed; run `duckless retry {job_id}`, "
+            "the reduce runs after it"
+        )
+    step = submitted[REDUCE_KEY]
+    spec = submitted_spec(step, job_id=new_job_id(step["name"], clock(), nonce()))
+    artifact_store.upload_document(spec.job_id, SUBMISSION_DOCUMENT, {**step, "reduce_of": job_id})
+    env = reduce_env(submitted, job_id)
+    return executor.submit(replace(spec, env=_runner_env(spec, env, platform_env, artifact_store)))
+
+
+def has_reduce(job_id: str, *, artifact_store: ArtifactStore) -> bool:
+    """Whether the fan-out job (or the job it retries) was submitted with a reduce."""
+    submitted = artifact_store.read_document(job_id, SUBMISSION_DOCUMENT)
+    return bool(submitted and submitted.get(REDUCE_KEY))
+
+
 def _upload(draft: JobSpec, request: JobRequest, stages: tuple[Stage, ...], store: ArtifactStore) -> JobSpec:
     """The spec with the URIs of its uploaded code and source files (modules travel by name)."""
     if draft.kind is JobKind.COMMAND:
@@ -180,17 +238,18 @@ def _upload(draft: JobSpec, request: JobRequest, stages: tuple[Stage, ...], stor
     code_uri = store.upload_code(draft.job_id, request.code) if request.code else None  # first: may be refused
     if draft.kind is not JobKind.STAGES:
         return replace(draft, source_uri=store.upload_source(draft.job_id, Path(stages[0].ref)))
-    return replace(
-        draft,
-        code_uri=code_uri,
-        stages=tuple(
-            stage.runner_arg(
-                store.upload_source(draft.job_id, Path(stage.ref), f"stages/{i:02d}-{Path(stage.ref).name}")
-                if stage.is_file
-                else None
-            )
-            for i, stage in enumerate(stages, 1)
-        ),
+    return replace(draft, code_uri=code_uri, stages=_upload_stages(draft.job_id, stages, store, "stages"))
+
+
+def _upload_stages(job_id: str, stages: tuple[Stage, ...], store: ArtifactStore, folder: str) -> tuple[str, ...]:
+    """The runner args of the stages, their files uploaded to <folder>/NN-<name> of the run."""
+    return tuple(
+        stage.runner_arg(
+            store.upload_source(job_id, Path(stage.ref), f"{folder}/{i:02d}-{Path(stage.ref).name}")
+            if stage.is_file
+            else None
+        )
+        for i, stage in enumerate(stages, 1)
     )
 
 

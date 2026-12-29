@@ -61,8 +61,15 @@ def retry_partitions_document(
     }
 
 
-def retry_spec(submitted: Mapping[str, Any], *, job_id: str, task_count: int, parallelism: int) -> JobSpec:
-    """The job submitted again; its partitions URI and env are filled once uploaded."""
+def submitted_spec(
+    submitted: Mapping[str, Any],
+    *,
+    job_id: str,
+    task_count: int = 1,
+    parallelism: int = 1,
+    partitions_uri: str | None = None,
+) -> JobSpec:
+    """A job submitted again from what job.json recorded (a retry, a reduce); its env is filled after."""
     try:
         return JobSpec(
             job_id=job_id,
@@ -77,7 +84,7 @@ def retry_spec(submitted: Mapping[str, Any], *, job_id: str, task_count: int, pa
             code_uri=submitted.get("code_uri"),
             task_count=task_count,
             parallelism=parallelism,
-            partitions_uri="pending-upload",
+            partitions_uri=partitions_uri,
         )
     except (KeyError, ValueError, TypeError) as e:
         raise InvalidJobError(f"cannot read how the job was submitted (job.json): {e}") from e

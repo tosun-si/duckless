@@ -36,6 +36,8 @@ class Services:
     preflight: Callable[[str, bool, int | None, int], PreflightReport]
     list_partitions: Callable[[JobRequest], tuple[Partition, ...]]
     retry_job: Callable[[str, int | None], JobStatus]
+    reduce_job: Callable[[str], JobStatus]
+    has_reduce: Callable[[str], bool]
 
 
 def gcp_services(settings: Settings) -> Services:
@@ -136,6 +138,15 @@ def gcp_services(settings: Settings) -> Services:
             platform_env={**lake_env(settings.lake), "DUCKLESS_CLI_VERSION": cli_version()},
             workers=workers,
         ),
+        reduce_job=lambda job_id: service.reduce_job(
+            job_id,
+            executor=executor(),
+            artifact_store=artifact_store(),
+            clock=lambda: datetime.now(UTC),
+            nonce=lambda: uuid.uuid4().hex,
+            platform_env={**lake_env(settings.lake), "DUCKLESS_CLI_VERSION": cli_version()},
+        ),
+        has_reduce=lambda job_id: service.has_reduce(job_id, artifact_store=artifact_store()),
     )
 
 

@@ -57,6 +57,10 @@ class ArtifactStore(Protocol):
         """A JSON document of the run; None when the run has none."""
         ...
 
+    def output_uri(self, job_id: str) -> str:
+        """The directory of the run where the partitions of a fan-out job write their outputs."""
+        ...
+
     def read_partition_metrics(self, job_id: str) -> tuple[Mapping[str, Any], ...]:
         """The metrics each partition of a fan-out job wrote, in any order; () when none."""
         ...

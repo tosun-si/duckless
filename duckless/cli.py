@@ -24,6 +24,7 @@ from duckless.core.infra import (
 )
 from duckless.core.job import JobReport, JobRequest, JobState, LogLine, TaskCounts
 from duckless.core.preflight import PreflightReport
+from duckless.core.reduce import reduce_request
 from duckless.core.routing import ExecutorKind, Placement
 from duckless.core.sizing import AUTO
 from duckless.core.skills import SkillTarget, install_plan, installed_name, skill_dirs, stale
@@ -311,14 +312,38 @@ def _submit(cli: CliContext, request: JobRequest, wait: bool) -> None:
             sizing = services.size_job(request)
             typer.echo(sizing.reason)
             request = replace(request, machine=sizing.machine)
+        reduce = reduce_request(request)
+        if reduce and reduce.machine == AUTO:
+            sizing = services.size_job(reduce)
+            typer.echo(f"reduce: {sizing.reason}")
+            request = replace(request, reduce_machine=sizing.machine)
         status = services.run_job(request)
     except DucklessError as e:
         typer.echo(f"error: {e}", err=True)
         raise typer.Exit(2) from e
     where = "Cloud Run Jobs" if status.executor is ExecutorKind.CLOUD_RUN else "Cloud Batch"
     typer.echo(f"submitted {status.job_id} on {where}  ({status.machine}{' spot' if status.spot else ''})")
-    if wait:
-        raise typer.Exit(_follow(services, status.job_id))
+    if not wait:
+        if request.reduce:
+            typer.echo(f"once it has succeeded, run the reduce: duckless reduce {status.job_id}")
+        return
+    code = _follow(services, status.job_id)
+    raise typer.Exit(_reduce_after(services, status.job_id, code) if request.reduce else code)
+
+
+def _reduce_after(services: Services, job_id: str, code: int, wait: bool = True) -> int:
+    """Launches the reduce of a fan-out job that succeeded (exit code 0), and follows it."""
+    if code != 0:
+        typer.echo(f"reduce not run: it runs after the failed partitions succeed (duckless retry {job_id})")
+        return code
+    try:
+        status = services.reduce_job(job_id)
+    except DucklessError as e:
+        typer.echo(f"error: {e}", err=True)
+        return 2
+    where = "Cloud Run Jobs" if status.executor is ExecutorKind.CLOUD_RUN else "Cloud Batch"
+    typer.echo(f"submitted {status.job_id} (reduce of {job_id}) on {where}  ({status.machine})")
+    return _follow(services, status.job_id) if wait else 0
 
 
 @app.callback()
@@ -529,6 +554,17 @@ def run(
     plan_only: Annotated[
         bool, typer.Option("--plan-only", help="List the partitions and stop, without running anything")
     ] = False,
+    reduce: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--reduce",
+            help="Run once every partition has succeeded, reading what they wrote to ${PARTITION_OUTPUT} "
+            "under ${PARTITIONS_OUTPUT}; repeat it for several stages",
+        ),
+    ] = None,
+    reduce_machine: Annotated[
+        str | None, typer.Option("--reduce-machine", help="Machine of the reduce (default: the partitions')")
+    ] = None,
     machine: Machine = "n2-highmem-16",
     spot: Spot = False,
     local_ssd: LocalSsd = None,
@@ -547,7 +583,8 @@ def run(
     excepted); the first failure stops the job.
 
     `--partitions 'gs://raw/events/date=*' --workers 8` runs them once per partition, 8 machines at a
-    time, each partition in a DuckDB session of its own; a failed partition does not stop the others."""
+    time, each partition in a DuckDB session of its own; a failed partition does not stop the others.
+    `--reduce summary.sql` then runs once, after every partition has succeeded."""
     request = JobRequest(
         machine=machine,
         sources=tuple(sources),
@@ -557,6 +594,8 @@ def run(
         partition_values=tuple((partition_values or "").split(",")) if partition_values else (),
         workers=workers,
         partitions_per_task=partitions_per_task,
+        reduce=tuple(reduce or ()),
+        reduce_machine=reduce_machine,
         spot=spot,
         local_ssd_count=local_ssd,
         env=parse_env(env),
@@ -606,8 +645,28 @@ def retry(
     typer.echo(
         f"submitted {status.job_id} (retry of {job_id}{tasks})  ({status.machine}{' spot' if status.spot else ''})"
     )
-    if wait:
-        raise typer.Exit(_follow(services, status.job_id))
+    reduces = services.has_reduce(job_id)
+    if not wait:
+        if reduces:
+            typer.echo(f"once it has succeeded, run the reduce: duckless reduce {status.job_id}")
+        return
+    code = _follow(services, status.job_id)
+    raise typer.Exit(_reduce_after(services, status.job_id, code) if reduces else code)
+
+
+@app.command("reduce")
+def reduce_(
+    ctx: typer.Context,
+    job_id: Annotated[str, typer.Argument(help="An ended fan-out job submitted with --reduce, or its retry")],
+    wait: Wait = True,
+    project: Project = None,
+    region: Region = None,
+) -> None:
+    """Run the reduce of a fan-out job whose partitions all succeeded (after `duckless run
+    --no-wait`, or when the client stopped before launching it)."""
+    services = _scoped(ctx, project, region).services()
+    code = _reduce_after(services, job_id, 0, wait)
+    raise typer.Exit(code)
 
 
 @app.command("exec")
