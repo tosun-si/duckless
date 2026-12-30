@@ -50,11 +50,14 @@ dev = [
 ]
 
 [build-system]
-requires = ["uv_build>=0.8,<0.13"]
+requires = ["uv_build>=0.13,<0.15"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
 module-root = ""
+# uv_build ignores .gitignore: keep a local `terraform init` (provider binaries) out of the packages.
+source-exclude = ["**/.terraform", "**/.terraform/**", "**/*.tfstate*"]
+wheel-exclude = ["**/.terraform", "**/.terraform/**", "**/*.tfstate*"]
 
 [tool.ruff]
 line-length = 120
