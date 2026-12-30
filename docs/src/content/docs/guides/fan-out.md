@@ -255,7 +255,7 @@ With a reduce, Python launches it explicitly, never as a side effect of `wait()`
 
 ```python
 status = client.run("monthly.sql", partitions="gs://raw/orders/year=*/month=*", reduce="summary.sql")
-client.wait(status.job_id, check=True)            # raises if a partition failed
+client.wait(status.job_id, check=True)  # raises if a partition failed
 reduced = client.wait(client.reduce(status.job_id).job_id, check=True)
 ```
 
